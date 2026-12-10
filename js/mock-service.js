@@ -1,0 +1,99 @@
+import { DEFAULT_CATEGORIES } from "./domain.js?v=20261204c";
+
+const STORAGE_KEY = "life-ledger-demo-v1";
+const DEMO_USERS = [
+  { uid: "demo-ava", name: "林予安", email: "ava@example.com", initials: "予安" },
+  { uid: "demo-wei", name: "陳子維", email: "wei@example.com", initials: "子維" },
+];
+const defaultCategories = () => DEFAULT_CATEGORIES.map((name, index) => ({
+  id: `cat-${index + 1}`, name, isDefault: true, isActive: true, sortOrder: index, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+}));
+const sampleTime = (dayOffset, hour = 12, minute = 15) => {
+  const date = new Date();
+  date.setDate(date.getDate() + dayOffset);
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const v = Object.fromEntries(p.filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
+  return new Date(Date.UTC(v.year, v.month - 1, v.day, hour - 8, minute)).toISOString();
+};
+const loc = (lat, lng, label) => ({ lat, lng, label });
+const seedState = (uid) => {
+  const categories = defaultCategories();
+  const ids = Object.fromEntries(categories.map((c) => [c.name, c.id]));
+  const expenses = uid === "demo-ava" ? [
+    ["exp-1", 185, -1, 12, 12, "小巷日和", "餐飲", loc(25.0336, 121.5647, "台北市信義區"), "午餐定食"],
+    ["exp-2", 45, -1, 8, 42, "捷運市政府站", "交通", loc(25.0412, 121.5654, "台北市信義區")],
+    ["exp-3", 320, -2, 19, 10, "誠品生活松菸", "購物", loc(25.0447, 121.5603, "台北市信義區")],
+    ["exp-4", 120, -3, 9, 5, "路易莎咖啡", "餐飲", loc(25.0408, 121.5681, "台北市信義區"), "燕麥拿鐵"],
+    ["exp-5", 260, -4, 20, 25, "家樂福超市", "生活", null, "日用品"],
+    ["exp-6", 90, -6, 14, 0, "華山 1914 文創園區", "娛樂", loc(25.0441, 121.5293, "台北市中正區")],
+    ["exp-7", 110, -8, 8, 20, "早餐研究所", "餐飲", loc(25.0351, 121.5664, "台北市信義區")],
+    ["exp-8", 180, -11, 17, 50, "生活藥局", "醫療", null],
+    ["exp-9", 75, -16, 13, 35, "市區公車", "交通", loc(25.0391, 121.5582, "台北市信義區")],
+  ] : [
+    ["exp-b1", 210, -1, 13, 0, "巷口麵店", "餐飲", loc(25.0478, 121.5170, "台北市中正區")],
+    ["exp-b2", 60, -2, 7, 55, "台北車站", "交通", loc(25.0479, 121.5171, "台北市中正區")],
+    ["exp-b3", 450, -4, 18, 22, "城中市場", "購物", null],
+  ];
+  const expenseDocs = expenses.map(([id, amount, offset, hour, minute, merchantName, category, location, note]) => ({
+    id, amount, currency: "TWD", occurredAt: sampleTime(offset, hour, minute), categoryId: ids[category], merchantName, placeId: location ? `mock-${id}` : null,
+    location: location ? { lat: location.lat, lng: location.lng, label: location.label, confirmed: true } : null, note: note || "", createdAt: sampleTime(offset, hour, minute), updatedAt: sampleTime(offset, hour, minute),
+  }));
+  const movementSessions = uid === "demo-ava" ? [
+    { id: "trip-1", activityType: "commute", status: "completed", startedAt: sampleTime(-1, 8, 0), endedAt: sampleTime(-1, 8, 28), durationSeconds: 1680, distanceMeters: 1420, points: [
+      { sequence: 0, location: { lat: 25.0412, lng: 121.5654 }, recordedAt: sampleTime(-1, 8, 0), accuracyMeters: 12 },
+      { sequence: 1, location: { lat: 25.037, lng: 121.570 }, recordedAt: sampleTime(-1, 8, 12), accuracyMeters: 16 },
+      { sequence: 2, location: { lat: 25.032, lng: 121.574 }, recordedAt: sampleTime(-1, 8, 28), accuracyMeters: 14 },
+    ] },
+    { id: "trip-2", activityType: "personal", status: "completed", startedAt: sampleTime(-5, 16, 5), endedAt: sampleTime(-5, 16, 42), durationSeconds: 2220, distanceMeters: 2380, points: [
+      { sequence: 0, location: { lat: 25.0447, lng: 121.5603 }, recordedAt: sampleTime(-5, 16, 5), accuracyMeters: 10 },
+      { sequence: 1, location: { lat: 25.039, lng: 121.565 }, recordedAt: sampleTime(-5, 16, 20), accuracyMeters: 12 },
+      { sequence: 2, location: { lat: 25.034, lng: 121.571 }, recordedAt: sampleTime(-5, 16, 42), accuracyMeters: 11 },
+    ] },
+  ] : [];
+  return {
+    profile: { displayName: uid === "demo-ava" ? "林予安" : "陳子維", currency: "TWD", locationAssistEnabled: true },
+    categories, expenses: expenseDocs, movementSessions,
+  };
+};
+
+function readDatabase() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+  catch { return {}; }
+}
+function writeDatabase(db) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+}
+
+export const mockService = {
+  async getUsers() { return DEMO_USERS.map((user) => ({ ...user })); },
+  async signIn(uid) {
+    if (!DEMO_USERS.some((user) => user.uid === uid)) throw new Error("找不到這個示範帳號。");
+    return DEMO_USERS.find((user) => user.uid === uid);
+  },
+  async signOut() { return true; },
+  async load(uid) {
+    if (!uid || !DEMO_USERS.some((user) => user.uid === uid)) throw new Error("請先登入示範帳號。");
+    const db = readDatabase();
+    if (!db[uid]) db[uid] = seedState(uid);
+    writeDatabase(db);
+    return structuredClone(db[uid]);
+  },
+  async save(uid, state) {
+    if (!uid || !DEMO_USERS.some((user) => user.uid === uid)) throw new Error("無法存取這個示範帳號。");
+    const db = readDatabase();
+    db[uid] = structuredClone(state);
+    writeDatabase(db);
+    return true;
+  },
+  async suggestPlaces(query = "", center = { lat: 25.0412, lng: 121.5654 }) {
+    const fixtures = [
+      { placeId: "place-cafe", merchantName: "松露小日子咖啡", categoryName: "餐飲", lat: center.lat + .0017, lng: center.lng - .0009, address: "台北市信義區松仁路 18 號" },
+      { placeId: "place-mart", merchantName: "城市選物商店", categoryName: "購物", lat: center.lat - .0012, lng: center.lng + .0018, address: "台北市信義區松高路 12 號" },
+      { placeId: "place-food", merchantName: "好好食堂", categoryName: "餐飲", lat: center.lat + .0008, lng: center.lng + .0022, address: "台北市信義區忠孝東路 5 段" },
+    ];
+    const normalizedQuery = String(query).trim().toLocaleLowerCase("zh-TW");
+    return fixtures
+      .filter((place) => !normalizedQuery || `${place.merchantName} ${place.address}`.toLocaleLowerCase("zh-TW").includes(normalizedQuery))
+      .slice(0, 3);
+  },
+};
