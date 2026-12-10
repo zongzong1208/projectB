@@ -518,20 +518,13 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 /* Login and small details */
 .login-page { display: grid; min-height: 100vh; place-items: center; padding: 28px; background: radial-gradient(circle at 18% 18%, #e7eee0 0, transparent 31%), #f5f6f1; }
 .login-card { display: grid; width: min(900px, 100%); min-height: 530px; grid-template-columns: 1fr 1.02fr; overflow: hidden; border: 1px solid #e5ebe2; border-radius: 20px; background: #fffefa; box-shadow: 0 22px 70px #293f3016; }
-.login-brand { position: absolute; z-index: 2; display: flex; align-items: center; gap: 9px; margin: 23px 0 0 24px; color: #314638; font-size: 14.3px; font-weight: 600; }
+.login-brand { position: absolute; z-index: 2; display: flex; align-items: center; gap: 9px; margin: 23px 0 0 24px; color: #fff; font-size: 14.3px; font-weight: 600; text-shadow: 0 2px 12px #071528a8; }
 .login-brand .brand-mark { width: 33px; height: 33px; flex-basis: 33px; border-radius: 11px; }
 .login-brand .brand-piggy { width: 25px; height: 25px; }
-.login-art { position: relative; min-height: 530px; overflow: hidden; background: linear-gradient(153deg, #e8efe2 0%, #dfeadb 54%, #e8eee1 100%); }
-.art-sun { position: absolute; top: 105px; left: 110px; width: 114px; height: 114px; border-radius: 50%; background: #f5edca; box-shadow: 0 0 0 20px #f4edcf38; }
-.art-hill { position: absolute; right: -95px; bottom: 53px; width: 560px; height: 246px; border-radius: 50% 50% 0 0; transform: rotate(-11deg); }
-.hill-back { right: -60px; bottom: 61px; background: #bfd2ba; transform: rotate(10deg); }
-.hill-front { right: 12px; bottom: -57px; background: #8fb292; transform: rotate(-8deg); }
-.art-path { position: absolute; bottom: -58px; left: 172px; width: 145px; height: 275px; border: 18px solid #f0f0db; border-bottom: 0; border-left: 0; border-radius: 0 110px 0 0; transform: rotate(-12deg); opacity: .85; }
-.art-pin { position: absolute; z-index: 1; top: 202px; left: 235px; display: grid; width: 42px; height: 42px; place-items: center; border: 5px solid #fffefa; border-radius: 50% 50% 50% 2px; color: #fff; background: var(--green); box-shadow: 0 7px 15px #315b3b4c; font-size: 24.7px; transform: rotate(-45deg); }
-.art-pin::first-letter { transform: rotate(45deg); }
-.art-label { position: absolute; z-index: 2; color: #58715b; font-size: 14.6px; letter-spacing: .06em; }
-.label-one { top: 157px; left: 30px; }
-.label-two { right: 25px; bottom: 45px; color: #f5f7ea; font-size: 13px; letter-spacing: .16em; }
+.login-art { position: relative; min-height: 530px; overflow: hidden; background: linear-gradient(180deg, #08172b70 0%, #0b1b3024 42%, #07172aa6 100%), url("./images/taipei-night.svg") center 42% / cover no-repeat; }
+.art-label { position: absolute; z-index: 2; color: #f8f5eb; font-size: 14.6px; letter-spacing: .06em; text-shadow: 0 2px 12px #061326d9; }
+.label-one { top: 157px; left: 30px; padding: 9px 12px; border: 1px solid #ffffff35; border-radius: 9px; background: #08172b4d; backdrop-filter: blur(6px); }
+.label-two { right: 25px; bottom: 37px; font-size: 13px; letter-spacing: .16em; }
 .login-copy { display: flex; flex-direction: column; justify-content: center; padding: 49px 48px 32px; }
 .login-copy .eyebrow { color: #8ea28e; }
 .login-copy h1 { margin: 11px 0 9px; color: #283b2e; font-size: 33.8px; font-weight: 600; letter-spacing: -.055em; }
@@ -722,14 +715,9 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .login-card { min-height: unset; grid-template-columns: 1fr; border-radius: 16px; }
   .login-art { min-height: 175px; }
   .login-brand { margin: 16px 0 0 17px; }
-  .art-sun { top: 30px; left: 80px; width: 86px; height: 86px; }
-  .art-hill { right: -20px; bottom: -104px; width: 430px; height: 205px; }
-  .hill-back { right: 12px; bottom: -74px; }
-  .hill-front { right: -95px; bottom: -120px; }
-  .art-pin { top: 91px; left: 195px; width: 33px; height: 33px; font-size: 19.5px; }
-  .art-path { bottom: -109px; left: 126px; }
-  .label-one { top: 111px; left: 18px; font-size: 11.4px; }
-  .label-two { right: 15px; bottom: 16px; font-size: 11.4px; }
+  .login-art { background-position: center 38%; }
+  .label-one { top: 111px; left: 18px; padding: 7px 9px; font-size: 11.4px; }
+  .label-two { right: 15px; bottom: 15px; font-size: 11.4px; }
   .login-copy { padding: 27px 23px 23px; }
   .login-copy h1 { font-size: 29.9px; }
   .login-benefits { grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
