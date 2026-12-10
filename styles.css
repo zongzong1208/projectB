@@ -38,7 +38,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .app-layout { display: flex; min-height: 100vh; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; width: 252px; flex-direction: column; padding: 28px 19px 17px; border-right: 1px solid #e9ece5; background: #fbfcf8; }
 .sidebar-brand, .mobile-brand { display: flex; align-items: center; gap: 11px; padding: 0 10px; border: 0; background: transparent; text-align: left; }
-.brand-mark { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 13px; color: #fff; background: var(--green); font-size: 26px; font-weight: 600; letter-spacing: -.06em; box-shadow: 0 6px 16px #18775b2b; }
+.brand-mark { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 13px; color: #fff; background: var(--green); box-shadow: 0 6px 16px #18775b2b; }
+.brand-piggy { display: block; width: 29px; height: 29px; }
 .sidebar-brand strong { display: block; color: var(--ink-strong); font-size: 18.2px; letter-spacing: .035em; }
 .sidebar-brand small { display: block; margin-top: 2px; color: #8f9b91; font-size: 14.6px; letter-spacing: .17em; }
 .nav-label { margin: 48px 0 13px 11px; color: #a1aaa2; font-size: 14.6px; font-weight: 700; letter-spacing: .18em; }
@@ -163,7 +164,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .panel-heading .quiet-link { padding-top: 7px; white-space: nowrap; }
 .category-overview-list { margin-top: 23px; }
 .category-overview-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.category-symbol { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border-radius: 9px; color: var(--category-color); background: color-mix(in srgb, var(--category-color) 12%, white); font-size: 14.3px; font-weight: 700; }
+.category-symbol { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border-radius: 9px; color: var(--category-color); background: color-mix(in srgb, var(--category-color) 12%, white); font-size: 18px; line-height: 1; }
 .category-overview-name { flex: 1; color: #5d6c61; font-size: 16.2px; }
 .category-overview-name small, .category-overview-value small { display: block; margin-top: 3px; color: #a0aaa2; font-size: 13px; }
 .category-overview-value { color: #435348; font-size: 16.2px; font-weight: 600; text-align: right; }
@@ -172,7 +173,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .recent-list { margin-top: 12px; }
 .expense-row { display: flex; min-height: 76px; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #edf0eb; }
 .expense-row:last-child { border-bottom: 0; }
-.expense-avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 12px; color: var(--category-color); background: color-mix(in srgb, var(--category-color) 11%, white); font-size: 15.6px; font-weight: 600; }
+.expense-avatar { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 12px; color: var(--category-color); background: color-mix(in srgb, var(--category-color) 11%, white); font-size: 20px; line-height: 1; }
 .expense-row-main { min-width: 0; flex: 1; }
 .expense-row-main > strong { display: block; overflow: hidden; color: #3b4a3f; font-size: 16.2px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .expense-meta { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: #99a39b; font-size: 13px; flex-wrap: wrap; }
@@ -437,6 +438,17 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .form-field { display: grid; align-content: start; margin-bottom: 14px; }
 .form-field input, .form-field select { width: 100%; }
 .form-field textarea { width: 100%; min-height: 70px; padding: 10px 11px; resize: vertical; }
+.category-picker-field { min-width: 0; padding: 0; border: 0; }
+.category-picker-field > legend { margin-bottom: 1px; color: #68766c; font-size: 14.6px; font-weight: 600; }
+.category-picker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 7px; }
+.category-tile { position: relative; min-width: 0; cursor: pointer; }
+.category-tile input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.category-tile-card { display: flex; min-height: 72px; align-items: center; justify-content: center; flex-direction: column; gap: 5px; padding: 7px 4px; border: 1px solid #e8ece5; border-radius: 11px; color: #637166; background: #fffefa; transition: border-color .16s ease, background .16s ease, transform .16s ease, box-shadow .16s ease; }
+.category-tile:hover .category-tile-card { transform: translateY(-1px); border-color: color-mix(in srgb, var(--category-color) 42%, #e8ece5); background: color-mix(in srgb, var(--category-color) 5%, white); }
+.category-tile input:checked + .category-tile-card { border-color: color-mix(in srgb, var(--category-color) 55%, white); color: color-mix(in srgb, var(--category-color) 78%, #344438); background: color-mix(in srgb, var(--category-color) 10%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--category-color) 20%, transparent); }
+.category-tile input:focus-visible + .category-tile-card { outline: 3px solid #6aa88e; outline-offset: 2px; }
+.category-tile-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--category-color) 13%, white); font-size: 18px; line-height: 1; }
+.category-tile-name { max-width: 100%; overflow: hidden; font-size: 12px; line-height: 1.35; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .merchant-field { margin-bottom: 10px; }
 .location-field { margin: 2px 0 14px; padding: 13px; border: 1px solid #e8ede5; border-radius: 10px; background: #fcfdf9; }
 .location-label-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -507,7 +519,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .login-page { display: grid; min-height: 100vh; place-items: center; padding: 28px; background: radial-gradient(circle at 18% 18%, #e7eee0 0, transparent 31%), #f5f6f1; }
 .login-card { display: grid; width: min(900px, 100%); min-height: 530px; grid-template-columns: 1fr 1.02fr; overflow: hidden; border: 1px solid #e5ebe2; border-radius: 20px; background: #fffefa; box-shadow: 0 22px 70px #293f3016; }
 .login-brand { position: absolute; z-index: 2; display: flex; align-items: center; gap: 9px; margin: 23px 0 0 24px; color: #314638; font-size: 14.3px; font-weight: 600; }
-.login-brand .brand-mark { width: 33px; height: 33px; flex-basis: 33px; border-radius: 11px; font-size: 22.1px; }
+.login-brand .brand-mark { width: 33px; height: 33px; flex-basis: 33px; border-radius: 11px; }
+.login-brand .brand-piggy { width: 25px; height: 25px; }
 .login-art { position: relative; min-height: 530px; overflow: hidden; background: linear-gradient(153deg, #e8efe2 0%, #dfeadb 54%, #e8eee1 100%); }
 .art-sun { position: absolute; top: 105px; left: 110px; width: 114px; height: 114px; border-radius: 50%; background: #f5edca; box-shadow: 0 0 0 20px #f4edcf38; }
 .art-hill { position: absolute; right: -95px; bottom: 53px; width: 560px; height: 246px; border-radius: 50% 50% 0 0; transform: rotate(-11deg); }
@@ -580,7 +593,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .workspace { width: 100%; margin: 0; }
   .topbar { height: 59px; padding: 0 17px; }
   .mobile-brand { display: flex; gap: 7px; padding: 0; color: #3d5545; font-size: 16.2px; font-weight: 600; }
-  .mobile-brand .brand-mark { width: 29px; height: 29px; flex-basis: 29px; border-radius: 10px; font-size: 20.8px; }
+  .mobile-brand .brand-mark { width: 29px; height: 29px; flex-basis: 29px; border-radius: 10px; }
+  .mobile-brand .brand-piggy { width: 22px; height: 22px; }
   .topbar-crumb { display: none; }
   .topbar-right { gap: 9px; }
   .demo-badge { padding: 5px 8px; font-size: 13px; }
@@ -729,6 +743,10 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .amount-entry { padding: 12px; }
   .form-grid { gap: 8px; }
   .form-field input, .form-field select { min-height: 38px; padding: 0 8px; font-size: 14.6px; }
+  .category-picker-grid { gap: 6px; }
+  .category-tile-card { min-height: 64px; border-radius: 9px; }
+  .category-tile-icon { width: 27px; height: 27px; font-size: 16px; }
+  .category-tile-name { font-size: 11.4px; }
   .location-field { padding: 10px; }
   .location-actions { gap: 5px; }
   .location-actions .button { padding: 0 6px; font-size: 11.4px; }
