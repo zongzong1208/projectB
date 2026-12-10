@@ -26,9 +26,10 @@ jobs:
 
       - name: Prepare static site
         run: |
-          mkdir -p _site/js
+          mkdir -p _site/js _site/images
           cp index.html styles.css _site/
           cp js/*.js _site/js/
+          cp images/*.svg _site/images/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
