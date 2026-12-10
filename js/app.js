@@ -1,0 +1,667 @@
+import {
+  CATEGORY_COLORS, calculateTrack, dateStartTaipei, displayKm, expenseMetrics,
+  formatDateTime, inBounds, money, pad2, parseTaipeiInput, periodBounds,
+  safeText, suggestedCategory, taipeiParts, toTaipeiInput, validateExpense,
+} from "./domain.js?v=20261204c";
+import { mockService } from "./mock-service.js?v=20261204c";
+
+const root = document.querySelector("#app");
+const toastRegion = document.querySelector("#toast-region");
+const state = {
+  user: null, users: [], data: null, view: "dashboard", period: "month", customStart: "", customEnd: "",
+  expenseFilters: { query: "", categoryId: "", start: "", end: "" }, movementFilters: { type: "all", start: "", end: "" },
+  modal: null, draft: null, placeResults: [], mapPick: false, accountMenu: false,
+  activeTrack: null, trackSummary: null, toastTimer: null,
+};
+
+const esc = safeText;
+const initials = (name) => (name || "生活").slice(0, 2);
+const brandMark = `<span class="brand-mark" aria-hidden="true"><svg class="brand-piggy" viewBox="0 0 48 48" fill="none"><path d="M15 15.5 12.5 9l9 3.3a15.2 15.2 0 0 1 7-.3l6-5 2.2 8.5a14.5 14.5 0 0 1 4.8 10.7c0 8-6.4 14.5-14.4 14.5h-6.4A14.4 14.4 0 0 1 6.3 26.3c0-4.5 2-8.4 5.2-11l3.5.2Z" fill="#fff"/><path d="M7.8 18.2c-3.3-.4-4.3-2.6-3.3-4.5.7-1.4 2.4-1.8 3.7-.9 1.1.8 1.1 2.2.1 3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M20 12.5 21.5 9l5 3M18.4 39v3.5h5V39m9 0v3.5h5V36" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 18h7" stroke="#477a62" stroke-width="2.4" stroke-linecap="round"/><circle cx="33" cy="21" r="1.5" fill="#477a62"/><path d="M40.4 23.3h3.2a2.7 2.7 0 0 1 0 5.4h-4.3" stroke="#477a62" stroke-width="2.1" stroke-linecap="round"/><circle cx="41.8" cy="25.3" r=".7" fill="#477a62"/><circle cx="41.8" cy="27" r=".7" fill="#477a62"/></svg></span>`;
+const categoryFor = (id) => state.data.categories.find((category) => category.id === id);
+const categoryColor = (category) => CATEGORY_COLORS[category?.name] || ["#739b77", "#c18066", "#7c8fb3", "#ad914d", "#9c7fb4"][Math.abs((category?.id || "x").split("").reduce((sum, char) => sum + char.charCodeAt(0), 0)) % 5];
+const CATEGORY_ICONS = { 餐飲: "🍜", 交通: "🚇", 購物: "🛍️", 生活: "🏠", 娛樂: "🎟️", 醫療: "🩺", 教育: "📚", 其他: "✨" };
+const CUSTOM_CATEGORY_ICONS = { 餐: "🍜", 食: "🍜", 咖啡: "☕", 車: "🚗", 旅行: "🧳", 衣: "👕", 家: "🏠", 電影: "🎬", 健康: "💊", 寵物: "🐾" };
+const categoryIcon = (category) => CATEGORY_ICONS[category?.name]
+  || Object.entries(CUSTOM_CATEGORY_ICONS).find(([keyword]) => category?.name?.includes(keyword))?.[1]
+  || "✳️";
+const activeCategories = () => state.data.categories.filter((category) => category.isActive);
+const currentBounds = () => periodBounds(state.period, state.customStart, state.customEnd);
+const expensesInPeriod = (bounds = currentBounds()) => state.data.expenses.filter((expense) => inBounds(expense.occurredAt, bounds));
+const sessionsInPeriod = (bounds = currentBounds()) => state.data.movementSessions.filter((session) => inBounds(session.startedAt, bounds));
+const isCustomInvalid = () => state.period === "custom" && (!state.customStart || !state.customEnd || state.customStart > state.customEnd);
+
+function toast(message, type = "success") {
+  toastRegion.innerHTML = `<div class="toast toast-${type}" role="status"><span class="toast-mark">${type === "error" ? "!" : "✓"}</span>${esc(message)}</div>`;
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { toastRegion.innerHTML = ""; }, 3400);
+}
+
+function button(label, action, extra = "", type = "button") {
+  return `<button type="${type}" class="${extra}" data-action="${action}">${label}</button>`;
+}
+
+function periodControl(id = "period") {
+  return `<div class="period-control" aria-label="選擇分析期間">
+    <div class="segmented" role="group" aria-label="分析期間">
+      <button type="button" class="segment ${state.period === "week" ? "selected" : ""}" data-action="period" data-period="week">本週</button>
+      <button type="button" class="segment ${state.period === "month" ? "selected" : ""}" data-action="period" data-period="month">本月</button>
+      <button type="button" class="segment ${state.period === "custom" ? "selected" : ""}" data-action="period" data-period="custom">自訂</button>
+    </div>
+    ${state.period === "custom" ? `<div class="date-range ${isCustomInvalid() ? "range-error" : ""}">
+      <label class="visually-hidden" for="${id}-start">開始日期</label><input id="${id}-start" type="date" value="${esc(state.customStart)}" data-filter="customStart" aria-label="開始日期">
+      <span aria-hidden="true">至</span>
+      <label class="visually-hidden" for="${id}-end">結束日期</label><input id="${id}-end" type="date" value="${esc(state.customEnd)}" data-filter="customEnd" aria-label="結束日期">
+      ${isCustomInvalid() ? `<span class="field-error" role="alert">${state.customStart && state.customEnd ? "起日不得晚於迄日。" : "請選擇起日與迄日。"}</span>` : ""}
+    </div>` : ""}
+  </div>`;
+}
+
+function loginView() {
+  return `<main class="login-page">
+    <section class="login-card">
+      <div class="login-brand">${brandMark}<span>生活帳本</span></div>
+      <div class="login-art" aria-hidden="true"><div class="art-sun"></div><div class="art-hill hill-back"></div><div class="art-hill hill-front"></div><div class="art-pin">⌖</div><div class="art-path"></div><span class="art-label label-one">每一筆，都有跡可循</span><span class="art-label label-two">Spend with intention</span></div>
+      <div class="login-copy"><span class="eyebrow">YOUR LIFE, IN BALANCE</span><h1>把日常，記得剛剛好。</h1><p>記下每一筆生活支出，也留住走過的地方。用簡單而清楚的方式，慢慢看見自己的生活節奏。</p>
+        <div class="login-benefits"><span>✳ 支出與地點一併整理</span><span>✳ 週・月・自訂分析</span><span>✳ 移動路線與里程回顧</span></div>
+        <button class="google-button" data-action="googleLogin"><span class="google-g">G</span><span>Google 登入（尚未設定）</span><span class="button-arrow">↗</span></button>
+        <p class="privacy-note"><span>⌑</span> 尚未建立 Firebase 專案與 Google Authentication，目前無法使用個人 Google 帳號登入。</p>
+        <button class="login-more" data-action="openDemoAccounts">或先使用示範帳號體驗</button>
+      </div>
+    </section>
+    ${state.modal?.type === "accountPicker" ? accountPicker() : ""}
+  </main>`;
+}
+
+function accountPicker() {
+  return `<div class="modal-backdrop" data-action="closeModal"><section class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" data-stop-click>
+    <div class="modal-heading"><div><span class="eyebrow">DEMO ACCOUNT</span><h2 id="account-title">選擇示範帳號</h2></div>${button("×", "closeModal", "icon-button")}</div>
+    <p class="muted">兩組帳號各自保存獨立的模擬資料，可用來確認資料隔離流程。</p>
+    <div class="account-list">${state.users.map((user) => `<button class="account-choice" data-action="chooseAccount" data-uid="${esc(user.uid)}"><span class="avatar avatar-large">${esc(user.initials)}</span><span><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span><span class="choice-arrow">›</span></button>`).join("")}</div>
+    <div class="mock-caption"><span class="status-dot"></span> 不會連接 Google 帳號</div>
+  </section></div>`;
+}
+
+const NAV = [
+  ["dashboard", "總覽", "⌂"], ["expenses", "消費紀錄", "▤"], ["map", "消費地圖", "⌖"],
+  ["analytics", "支出分析", "◔"], ["movement", "移動記錄", "↗"],
+];
+function navMarkup() {
+  return NAV.map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
+}
+function header() {
+  return `<header class="topbar"><button class="mobile-brand" data-action="navigate" data-view="dashboard">${brandMark}<span>生活帳本</span></button><div class="topbar-crumb"><span>個人空間</span><span class="crumb-dot">/</span><strong>${NAV.find(([view]) => view === state.view)?.[1] || "設定"}</strong></div><div class="topbar-right"><span class="demo-badge"><i></i> 模擬資料</span><button class="avatar account-trigger" data-action="accountMenu" aria-label="開啟帳號選單" aria-expanded="${state.accountMenu}">${esc(initials(state.user?.name))}</button>${state.accountMenu ? `<div class="account-menu"><div class="account-menu-profile"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>${esc(state.user?.email)}</small></span></div><button data-action="navigate" data-view="settings">設定與分類管理</button><button data-action="signOut">登出示範帳號</button></div>` : ""}</div></header>`;
+}
+
+function appShell() {
+  return `<div class="app-layout">
+    <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>LIFE LEDGER</small></span></button>
+      <div class="nav-label">WORKSPACE</div><nav class="side-nav" aria-label="主要導覽">${navMarkup()}</nav>
+      <button class="sidebar-new" data-action="newExpense"><span>＋</span><span>新增一筆支出</span><kbd>N</kbd></button>
+      <div class="sidebar-bottom"><div class="side-note"><span class="note-spark">✳</span><p>留意每一份日常，<br>就能看見生活的樣子。</p></div><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
+    </aside>
+    <div class="workspace">${header()}<main class="main-content" id="main-content">${pageView()}</main></div>
+    <nav class="mobile-nav" aria-label="主要導覽">${navMarkup()}<button class="mobile-add" data-action="newExpense" aria-label="新增消費">＋</button></nav>
+    ${state.modal ? modalView() : ""}
+  </div>`;
+}
+
+function pageView() {
+  if (state.view === "dashboard") return dashboardView();
+  if (state.view === "expenses") return expensesView();
+  if (state.view === "map") return mapView();
+  if (state.view === "analytics") return analyticsView();
+  if (state.view === "movement") return movementView();
+  return settingsView();
+}
+
+function heading(eyebrow, title, description, right = "") {
+  return `<div class="page-heading"><div><span class="eyebrow">${eyebrow}</span><h1>${title}</h1><p>${description}</p></div>${right ? `<div class="heading-actions">${right}</div>` : ""}</div>`;
+}
+function categoryPill(category) {
+  const color = categoryColor(category);
+  return `<span class="category-pill" style="--category-color:${color}"><i></i>${esc(category?.name || "已封存分類")}</span>`;
+}
+function emptyState(icon, title, body, actionLabel = "", action = "") {
+  return `<div class="empty-state"><span class="empty-icon">${icon}</span><h3>${title}</h3><p>${body}</p>${actionLabel ? button(actionLabel, action, "button button-primary") : ""}</div>`;
+}
+
+function dashboardView() {
+  const bounds = currentBounds();
+  const records = expensesInPeriod(bounds).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const metrics = expenseMetrics(records, state.data.categories);
+  const sessions = sessionsInPeriod(bounds).filter((session) => session.status === "completed");
+  const topCategories = metrics.categoryTotals.slice(0, 4);
+  const latest = records.slice(0, 4);
+  const greeting = taipeiParts().hour < 12 ? "早安" : taipeiParts().hour < 18 ? "午安" : "晚安";
+  return `<section class="dashboard-page">
+    <div class="welcome-row"><div><span class="eyebrow">${esc(formatDateTime(new Date().toISOString(), false))}　·　PERSONAL SPACE</span><h1>${greeting}，${esc(state.user.name.split(" ")[0])}<span class="greeting-period">。</span></h1><p>讓每一筆紀錄，都成為更了解自己的開始。</p></div><div class="welcome-mark" aria-hidden="true">✳</div></div>
+    <div class="dashboard-toolbar">${periodControl("dash-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定日期區間")}</span></div>
+    ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">請選擇有效的起訖日期；起日須早於或等於迄日。</div>` : ""}
+    <div class="overview-grid">
+      <article class="hero-spend-card"><div class="hero-card-top"><span>期間總支出</span><span class="hero-icon">↗</span></div><div class="hero-amount">${money(metrics.total)}</div><div class="hero-card-bottom"><span>${metrics.count} 筆消費紀錄</span><span class="hero-period">${esc(bounds.valid ? bounds.label : "—")}</span></div><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div></article>
+      <article class="stat-card"><div class="stat-label"><span class="stat-icon icon-coral">▤</span>平均每筆支出</div><strong>${money(metrics.average)}</strong><small>依所選期間消費計算</small><div class="stat-foot"><span>${metrics.count ? "花費節奏穩穩掌握" : "新增第一筆消費"}</span><span>↗</span></div></article>
+      <article class="stat-card movement-stat"><div class="stat-label"><span class="stat-icon icon-blue">⌁</span>移動里程</div><strong>${displayKm(sessions.reduce((sum, session) => { const track = calculateTrack(session.points); return sum + (track.distanceAvailable ? track.distanceMeters : 0); }, 0))}<em> km</em></strong><small>${sessions.length} 次已完成移動</small><div class="stat-foot"><span>通勤與個人移動</span><button data-action="navigate" data-view="movement">查看路線　→</button></div></article>
+    </div>
+    <div class="dashboard-columns">
+      <section class="panel category-overview"><div class="panel-heading"><div><span class="eyebrow">SPENDING MIX</span><h2>分類概況</h2></div><button class="quiet-link" data-action="navigate" data-view="analytics">查看分析　→</button></div>
+        ${topCategories.length ? `<div class="category-overview-list">${topCategories.map((category) => `<div class="category-overview-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-overview-name">${esc(category.name)}<small>${category.count} 筆</small></span><span class="category-overview-value">${money(category.amount)}<small>${Math.round(category.percent)}%</small></span></div><div class="progress-track"><span style="width:${category.percent}%;--category-color:${categoryColor(category)}"></span></div>`).join("")}</div>` : emptyState("◔", "還沒有消費資料", "新增一筆消費後，分類概況會在這裡更新。", "新增消費", "newExpense")}
+      </section>
+      <section class="panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>最近紀錄</h2></div><button class="quiet-link" data-action="navigate" data-view="expenses">全部紀錄　→</button></div>
+        ${latest.length ? `<div class="recent-list">${latest.map((expense) => expenseRow(expense, true)).join("")}</div>` : emptyState("▤", "還沒有消費紀錄", "你的第一筆日常支出會出現在這裡。", "記下第一筆", "newExpense")}
+      </section>
+    </div>
+    <section class="quick-add-strip"><span class="quick-add-icon">＋</span><span><strong>剛完成一筆消費？</strong><small>花一點時間記下金額與分類，日後就能快速回顧。</small></span><button class="button button-light" data-action="newExpense">快速記帳 <span>↗</span></button></section>
+  </section>`;
+}
+
+function expenseRow(expense, compact = false) {
+  const category = categoryFor(expense.categoryId);
+  const title = expense.merchantName || category?.name || "未命名消費";
+  const date = formatDateTime(expense.occurredAt);
+  return `<article class="expense-row ${compact ? "compact-row" : ""}">
+    <span class="expense-avatar" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span>
+    <div class="expense-row-main"><strong>${esc(title)}</strong><div class="expense-meta">${categoryPill(category)}<span class="expense-date">${date}</span>${expense.location ? `<span class="location-mark">⌖ ${esc(expense.location.label || "已確認地點")}</span>` : ""}</div>${expense.note && !compact ? `<p class="expense-note">${esc(expense.note)}</p>` : ""}</div>
+    <div class="expense-row-end"><strong>${money(expense.amount)}</strong><div class="row-actions"><button aria-label="編輯 ${esc(title)}" data-action="editExpense" data-id="${esc(expense.id)}">編輯</button><button aria-label="刪除 ${esc(title)}" data-action="askDeleteExpense" data-id="${esc(expense.id)}">刪除</button></div></div>
+  </article>`;
+}
+
+function expensesView() {
+  let records = [...state.data.expenses].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const f = state.expenseFilters;
+  if (f.query) records = records.filter((expense) => (expense.merchantName || "").toLowerCase().includes(f.query.toLowerCase()));
+  if (f.categoryId) records = records.filter((expense) => expense.categoryId === f.categoryId);
+  if (f.start) records = records.filter((expense) => new Date(expense.occurredAt) >= dateStartTaipei(f.start));
+  if (f.end) { const next = new Date(`${f.end}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1); records = records.filter((expense) => new Date(expense.occurredAt) < new Date(next.getTime() - 8 * 3600000)); }
+  const right = `<button class="button button-primary" data-action="newExpense"><span class="button-plus">＋</span> 新增消費</button>`;
+  return `<section>${heading("YOUR SPENDING", "消費紀錄", "每一筆日常，都可以在這裡找到。", right)}
+    <div class="filter-panel"><label class="search-control"><span>⌕</span><input type="search" placeholder="搜尋商家名稱" value="${esc(f.query)}" data-filter="expenseQuery" aria-label="搜尋商家名稱"><kbd>⌘ K</kbd></label>
+      <label class="filter-select"><span>分類</span><select data-filter="expenseCategory"><option value="">所有分類</option>${state.data.categories.map((category) => `<option value="${esc(category.id)}" ${f.categoryId === category.id ? "selected" : ""}>${esc(category.name)}${category.isActive ? "" : "（已封存）"}</option>`).join("")}</select></label>
+      <label class="filter-date"><span>從</span><input type="date" data-filter="expenseStart" value="${esc(f.start)}" aria-label="開始日期"></label><span class="filter-separator">—</span><label class="filter-date"><span>至</span><input type="date" data-filter="expenseEnd" value="${esc(f.end)}" aria-label="結束日期"></label>
+      ${f.query || f.categoryId || f.start || f.end ? button("清除篩選", "clearExpenseFilters", "text-link clear-filters") : ""}
+    </div>
+    <div class="record-summary"><span><strong>${records.length}</strong> 筆紀錄</span><span>依消費時間由新至舊排序</span></div>
+    <section class="record-list panel">${records.length ? records.map((expense) => expenseRow(expense)).join("") : emptyState("▤", "找不到符合條件的紀錄", "調整日期、分類或商家名稱篩選，也可以新增一筆消費。", "新增消費", "newExpense")}</section>
+  </section>`;
+}
+
+const hasCoordinates = (location) => Number.isFinite(location?.lat) && location.lat >= -90 && location.lat <= 90
+  && Number.isFinite(location?.lng) && location.lng >= -180 && location.lng <= 180;
+
+function mapSvg(markers, route = null, selectable = false) {
+  const validMarkers = (Array.isArray(markers) ? markers : []).filter((item) => hasCoordinates(item?.location));
+  const routePoints = (Array.isArray(route?.points) ? route.points : []).filter((point) => hasCoordinates(point?.location));
+  const all = [...validMarkers.map((item) => item.location), ...routePoints.map((point) => point.location)];
+  const lats = all.map((point) => point.lat); const lngs = all.map((point) => point.lng);
+  const minLat = lats.length ? Math.min(...lats) - .003 : 25.026;
+  const maxLat = lats.length ? Math.max(...lats) + .003 : 25.05;
+  const minLng = lngs.length ? Math.min(...lngs) - .003 : 121.517;
+  const maxLng = lngs.length ? Math.max(...lngs) + .003 : 121.575;
+  const project = (p) => ({ x: 45 + (p.lng - minLng) / (maxLng - minLng || 1) * 710, y: 35 + (maxLat - p.lat) / (maxLat - minLat || 1) * 330 });
+  const roadPaths = ["M-20 88 C150 119 210 10 389 65 S650 142 840 85", "M-20 246 C120 195 222 304 378 231 S616 177 830 267", "M120 -20 C181 95 160 186 256 440", "M580 -20 C510 92 650 191 548 440", "M350 -20 C420 68 329 172 405 445"];
+  const routeResult = route ? calculateTrack(routePoints) : null;
+  const routeCoords = routeResult?.usablePoints?.map((point) => project(point.location)) || [];
+  const routePaths = routeResult?.validSegments?.map((segment) => {
+    const from = project(segment.from.location); const to = project(segment.to.location);
+    return `M${from.x.toFixed(1)} ${from.y.toFixed(1)} L${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+  }) || [];
+  const d = routePaths.join(" ");
+  return `<svg class="map-svg ${selectable ? "map-selectable" : ""}" viewBox="0 0 800 420" role="${selectable ? "button" : "img"}" aria-label="${selectable ? "按一下地圖模擬選取地點" : route ? "已儲存移動路線示意圖" : "已確認消費地點示意圖"}" ${selectable ? "data-map-click" : ""}>
+    <rect width="800" height="420" rx="24" fill="#eaf0e7"/><path d="M0 0h800v420H0z" fill="url(#mapGrid)" opacity=".22"/><defs><pattern id="mapGrid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#b9cbbd" stroke-width=".5"/></pattern></defs>
+    <path d="${roadPaths.join(" ")}" fill="none" stroke="#fffefa" stroke-width="13" stroke-linecap="round"/><path d="${roadPaths.join(" ")}" fill="none" stroke="#d6e0d5" stroke-width="1.5" stroke-dasharray="3 5"/>
+    <path d="M-10 166 C180 133 300 168 462 147 S675 115 820 152" fill="none" stroke="#d8e4e8" stroke-width="28" opacity=".8"/>
+    <g class="map-labels" fill="#89998f" font-size="16" font-family="system-ui"><text x="40" y="40">信義生活圈</text><text x="640" y="370">TAIPEI CITY</text><text x="190" y="385">松菸文創園區</text><text x="570" y="62">市政府</text></g>
+    ${route && routeCoords.length ? `${d ? `<path d="${d}" fill="none" stroke="#19765a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>` : ""}<circle cx="${routeCoords[0].x}" cy="${routeCoords[0].y}" r="9" fill="#fff" stroke="#19765a" stroke-width="5"/>${routeResult?.distanceAvailable ? `<circle cx="${routeCoords.at(-1).x}" cy="${routeCoords.at(-1).y}" r="9" fill="#d77a57" stroke="#fff" stroke-width="4"/>` : ""}` : ""}
+    ${validMarkers.map((item) => { const p = project(item.location); const count = item.count || 1; return `<g class="map-marker" data-action="selectMapMarker" data-id="${esc(item.id)}" tabindex="0" role="button" aria-label="${esc(item.merchantName || item.label || "消費地點")}，${count} 筆"><circle cx="${p.x}" cy="${p.y}" r="19" fill="#19765a" opacity=".15"/><circle cx="${p.x}" cy="${p.y}" r="12" fill="#19765a" stroke="#fff" stroke-width="3"/><text x="${p.x}" y="${p.y + 4}" fill="#fff" text-anchor="middle" font-size="14">${count > 1 ? count : "•"}</text></g>`; }).join("")}
+    ${selectable ? `<g class="map-crosshair"><path d="M400 192v36M382 210h36" stroke="#19765a" stroke-width="2" stroke-linecap="round"/><circle cx="400" cy="210" r="16" fill="none" stroke="#19765a" stroke-width="1.5"/></g>` : ""}
+  </svg>`;
+}
+
+function mapView() {
+  const bounds = currentBounds();
+  const records = bounds.valid ? expensesInPeriod(bounds).filter((expense) => expense.location?.confirmed && hasCoordinates(expense.location)) : [];
+  const grouped = new Map();
+  records.forEach((expense) => {
+    const key = `${expense.location.lat.toFixed(4)}:${expense.location.lng.toFixed(4)}`;
+    if (!grouped.has(key)) grouped.set(key, { location: expense.location, id: expense.id, merchantName: expense.merchantName, count: 0, total: 0, items: [] });
+    const group = grouped.get(key); group.count += 1; group.total += expense.amount; group.items.push(expense);
+  });
+  const markers = [...grouped.values()];
+  const selected = state.selectedMapId ? markers.find((marker) => marker.id === state.selectedMapId) : null;
+  const total = records.reduce((sum, expense) => sum + expense.amount, 0);
+  return `<section>${heading("PLACES & MEMORIES", "消費地圖", "只顯示你確認過的消費地點；沒有地點的紀錄一樣會計入支出。")}
+    <div class="map-toolbar">${periodControl("map-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
+    <div class="map-summary-strip"><div><span class="summary-pin">⌖</span><span><strong>${markers.length}</strong> 個地點</span></div><div><span class="summary-spend">${money(total)}</span><small>期間支出（含未指定地點）</small></div><div><strong>${records.length}</strong><small>筆已確認地點消費</small></div></div>
+    <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${mapSvg(markers)}<span class="map-demo-tag"><i></i> 示意地圖</span></div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>相同座標的消費會合併顯示</span></div></section>
+      <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">PLACE DETAIL</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">YOUR PLACES</span><h2>選擇一個標記</h2><p>點選地圖上的標記，查看這個地點的消費摘要。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認位置的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
+    </div>
+    ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看地圖。</div>` : ""}
+  </section>`;
+}
+
+function analyticsView() {
+  const bounds = currentBounds();
+  const records = bounds.valid ? expensesInPeriod(bounds) : [];
+  const metrics = expenseMetrics(records, state.data.categories);
+  const gradientStops = [];
+  let position = 0;
+  metrics.categoryTotals.forEach((item) => { const end = position + item.percent; gradientStops.push(`${categoryColor(item)} ${position}% ${end}%`); position = end; });
+  const style = gradientStops.length ? `background:conic-gradient(${gradientStops.join(",")})` : "background:conic-gradient(#e7ece6 0 100%)";
+  return `<section>${heading("SPENDING INSIGHTS", "支出分析", "用清楚的分類與期間，回顧花費都去了哪裡。")}
+    <div class="analytics-toolbar">${periodControl("analytics-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定有效日期")}</span></div>
+    ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後重新分析。</div>` : ""}
+    <div class="analytics-hero"><div><span class="eyebrow">TOTAL SPENDING</span><h2>${money(metrics.total)}</h2><p>${metrics.count} 筆消費${bounds.valid ? `・${esc(bounds.label)}` : ""}</p></div><div class="analytics-hero-note"><span>✳</span><p>${metrics.count ? "每一筆選擇，都拼成生活的輪廓。" : "新增消費後，這裡會為你整理期間支出。"}</p></div></div>
+    <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">◉</span><small>平均每筆</small><strong>${money(metrics.average)}</strong><span class="muted">期間總額 ÷ 消費筆數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
+    <div class="analytics-detail-grid"><section class="panel category-chart-panel"><div class="panel-heading"><div><span class="eyebrow">BY CATEGORY</span><h2>分類支出</h2></div><span class="small-label">金額・占比</span></div>
+      ${metrics.categoryTotals.length ? `<div class="chart-layout"><div class="donut-chart" style="${style}" role="img" aria-label="分類支出占比"><div><strong>${money(metrics.total)}</strong><small>期間總額</small></div></div><div class="legend-list">${metrics.categoryTotals.map((category) => `<div class="legend-row"><span class="legend-name"><i style="--category-color:${categoryColor(category)}"></i>${esc(category.name)}</span><strong>${money(category.amount)}</strong><span class="legend-percent">${category.percent.toFixed(1)}%</span></div>`).join("")}</div></div>` : emptyState("◔", "尚無分類資料", "所選期間內沒有消費，試著調整日期或新增一筆紀錄。", "新增消費", "newExpense")}
+    </section><section class="panel breakdown-panel"><div class="panel-heading"><div><span class="eyebrow">SPENDING BREAKDOWN</span><h2>分類明細</h2></div><button class="quiet-link" data-action="navigate" data-view="expenses">查看紀錄　→</button></div>
+      ${metrics.categoryTotals.length ? `<div class="breakdown-list">${metrics.categoryTotals.map((category, index) => `<div class="breakdown-row"><span class="breakdown-index">${pad2(index + 1)}</span><span class="breakdown-main"><span>${esc(category.name)}</span><span class="breakdown-bar"><i style="width:${category.percent}%;--category-color:${categoryColor(category)}"></i></span></span><span class="breakdown-values"><strong>${money(category.amount)}</strong><small>${category.count} 筆・${category.percent.toFixed(1)}%</small></span></div>`).join("")}</div>` : `<p class="muted">目前沒有消費資料。</p>`}
+    </section></div>
+    <p class="method-note"><span>ⓘ</span> 無地點消費仍列入金額與分類統計；地圖只呈現已確認座標的紀錄。</p>
+  </section>`;
+}
+
+function movementView() {
+  const bounds = currentBounds();
+  const selected = bounds.valid ? sessionsInPeriod(bounds) : [];
+  const completed = selected.filter((session) => session.status === "completed" && calculateTrack(session.points).distanceAvailable);
+  const commute = completed.filter((session) => session.activityType === "commute");
+  const personal = completed.filter((session) => session.activityType === "personal");
+  const commuteMeters = commute.reduce((sum, session) => sum + calculateTrack(session.points).distanceMeters, 0);
+  const personalMeters = personal.reduce((sum, session) => sum + calculateTrack(session.points).distanceMeters, 0);
+  const history = [...state.data.movementSessions].filter((session) => {
+    const filters = state.movementFilters;
+    if (filters.type !== "all" && session.activityType !== filters.type) return false;
+    if (filters.start && new Date(session.startedAt) < dateStartTaipei(filters.start)) return false;
+    if (filters.end) { const next = new Date(`${filters.end}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1); if (new Date(session.startedAt) >= new Date(next.getTime() - 8 * 3600000)) return false; }
+    return true;
+  }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const active = state.activeTrack;
+  const trackPointResult = active ? calculateTrack(active.points || []) : null;
+  const right = active ? `<span class="recording-chip"><i></i>${active.status === "interrupted" ? "已中斷" : "記錄中"}</span>` : `<span class="foreground-chip">僅前景記錄</span>`;
+  return `<section>${heading("MOVEMENT JOURNAL", "移動記錄", "手動開始一段路程，記下通勤與個人移動的軌跡。", right)}
+    <div class="privacy-banner"><span class="privacy-banner-icon">⌖</span><span><strong>位置隱私，由你掌握</strong><small>僅在你明確開始後使用模擬定位；離開頁面時會中止，不會背景追蹤。</small></span><span class="banner-shield">✳</span></div>
+    <div class="movement-period-row">${periodControl("movement-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
+    <div class="movement-stats"><article class="movement-stat-card commute-card"><span class="movement-type-icon">↗</span><span><small>通勤里程</small><strong>${displayKm(commuteMeters)} <em>km</em></strong><small>${commute.length} 次已完成</small></span><span class="movement-doodle">⌁</span></article><article class="movement-stat-card personal-card"><span class="movement-type-icon">⌖</span><span><small>個人移動</small><strong>${displayKm(personalMeters)} <em>km</em></strong><small>${personal.length} 次已完成</small></span><span class="movement-doodle">⌁</span></article></div>
+    ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看移動統計。</div>` : ""}
+    ${active ? activeTrackPanel(active, trackPointResult) : startTrackPanel()}
+    ${state.trackSummary ? trackSummaryPanel(state.trackSummary) : ""}
+    <section class="panel movement-history"><div class="panel-heading"><div><span class="eyebrow">YOUR ROUTES</span><h2>路線紀錄</h2><p>已完成且有足夠定位點的移動路線。</p></div><div class="route-filters"><select data-filter="movementType" aria-label="依移動類型篩選"><option value="all" ${state.movementFilters.type === "all" ? "selected" : ""}>所有類型</option><option value="commute" ${state.movementFilters.type === "commute" ? "selected" : ""}>通勤</option><option value="personal" ${state.movementFilters.type === "personal" ? "selected" : ""}>個人移動</option></select><input type="date" value="${esc(state.movementFilters.start)}" data-filter="movementStart" aria-label="移動開始日期"><span>至</span><input type="date" value="${esc(state.movementFilters.end)}" data-filter="movementEnd" aria-label="移動結束日期"></div></div>
+      ${history.length ? `<div class="route-list">${history.map(routeRow).join("")}</div>` : emptyState("⌁", "還沒有移動路線", "選擇通勤或個人移動，手動開始第一段記錄。", active ? "回到記錄中" : "開始記錄", active ? "scrollToTracker" : "scrollToTracker")}
+    </section>
+    <p class="gps-footnote">里程為模擬定位取樣估算值，真實 GPS 里程可能受訊號遮蔽與取樣頻率影響，且不等同實際道路里程。</p>
+  </section>`;
+}
+
+function startTrackPanel() {
+  return `<section class="panel tracker-start" id="tracker"><div class="tracker-start-copy"><span class="eyebrow">START A MOVEMENT</span><h2>想記下這段路程嗎？</h2><p>選擇移動類型，再由你手動開始。開始之前不會取得位置。</p></div><div class="tracker-start-form"><label for="activity-type">移動類型 <span class="required-mark">*</span></label><select id="activity-type" data-filter="activityType"><option value="" selected disabled>選擇移動類型</option><option value="commute">通勤</option><option value="personal">個人移動</option></select><button class="button button-primary" data-action="startTrack">開始記錄 <span>→</span></button></div></section>`;
+}
+
+function activeTrackPanel(active, result) {
+  const interrupted = active.status === "interrupted";
+  return `<section class="panel tracker-active ${interrupted ? "tracker-interrupted" : ""}" id="tracker"><div class="tracker-live-heading"><div><span class="recording-chip"><i></i>${interrupted ? "記錄已中斷" : "前景記錄中"}</span><h2>${active.activityType === "commute" ? "通勤中" : "個人移動中"}</h2><p>${interrupted ? "頁面切到背景時已停止取樣；背景期間不會產生位置點。" : "目前只在此頁保持前景時記錄模擬定位點。"}</p></div><div class="live-distance"><small>目前估算里程</small><strong>${result.distanceAvailable ? displayKm(result.distanceMeters) : "—"}<em> km</em></strong></div></div>
+    ${interrupted ? `<div class="inline-alert">記錄已暫停。請選擇繼續、結束或放棄；中斷期間不會補上位置。</div>` : ""}
+    <div class="active-map">${mapSvg([], active)}<span class="map-demo-tag"><i></i> 模擬路線</span></div>
+    <div class="track-meta"><span><small>開始時間</small><strong>${formatDateTime(active.startedAt)}</strong></span><span><small>有效位置點</small><strong>${result.usablePoints.length} 個</strong></span><span><small>GPS 精度範圍</small><strong>≤ 100 公尺</strong></span></div>
+    <div class="track-actions">${!interrupted ? `<button class="button button-outline" data-action="addTrackPoint">＋ 加入模擬位置點</button>` : `<button class="button button-outline" data-action="resumeTrack">繼續前景記錄</button>`}<button class="button button-primary" data-action="finishTrack">結束並查看摘要</button><button class="text-link danger-link" data-action="discardTrack">放棄本次記錄</button></div>
+    <p class="inline-note">模擬定位：每次點選「加入模擬位置點」才會加入一個可檢視的示範座標。</p></section>`;
+}
+
+function trackSummaryPanel(summary) {
+  const available = summary.distanceAvailable;
+  return `<section class="panel track-summary" id="track-summary"><div class="summary-check">✓</div><div class="summary-title"><span class="eyebrow">MOVEMENT SUMMARY</span><h2>這段路程已結束</h2><p>確認後會保存到你的移動路線。</p></div><div class="summary-metrics"><span><small>移動類型</small><strong>${summary.activityType === "commute" ? "通勤" : "個人移動"}</strong></span><span><small>估算里程</small><strong>${available ? `${displayKm(summary.distanceMeters)} km` : "無法計算"}</strong></span><span><small>移動時間</small><strong>${summary.durationSeconds ? formatDuration(summary.durationSeconds) : "—"}</strong></span><span><small>有效定位點</small><strong>${summary.usablePointCount} 個</strong></span></div>
+    ${available ? `<div class="summary-map">${mapSvg([], summary)}</div>` : `<div class="inline-alert">有效定位點不足，無法計算里程；不會繪製虛構路線。你仍可放棄這次記錄。</div>`}
+    <div class="track-actions">${available ? `<button class="button button-primary" data-action="saveTrack">確認並保存路線</button>` : ""}<button class="button button-outline" data-action="discardTrack">放棄並刪除</button></div></section>`;
+}
+
+function formatDuration(seconds) {
+  if (!seconds) return "0 分鐘";
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} 分鐘`;
+  return `${Math.floor(mins / 60)} 小時 ${mins % 60} 分鐘`;
+}
+function routeRow(session) {
+  const result = calculateTrack(session.points);
+  const valid = session.status === "completed" && result.distanceAvailable;
+  return `<article class="route-row ${valid ? "" : "route-incomplete"}"><span class="route-type-icon ${session.activityType}">${session.activityType === "commute" ? "↗" : "⌖"}</span><div class="route-main"><strong>${session.activityType === "commute" ? "通勤" : "個人移動"}</strong><small>${formatDateTime(session.startedAt)}${session.endedAt ? `　·　${formatDateTime(session.endedAt).split(" ").at(-1)}` : ""}</small><span class="route-status ${valid ? "completed" : "interrupted"}">${valid ? "已完成" : session.status === "interrupted" ? "已中斷" : "未完成"}・${result.usablePoints.length} 個有效定位點</span></div>${valid ? `<span class="route-distance">${displayKm(result.distanceMeters)}<small>km</small></span>` : `<span class="muted">無有效里程</span>`}<button class="icon-button route-delete" aria-label="刪除這段路線" data-action="askDeleteTrack" data-id="${esc(session.id)}">⌫</button></article>`;
+}
+
+function settingsView() {
+  const user = state.user;
+  return `<section>${heading("PREFERENCES", "設定與分類管理", "管理記帳偏好與個人分類。分類停用後，過去的紀錄仍會保留。", `<button class="button button-outline" data-action="signOut">登出</button>`)}
+    <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>帳號資訊</h2></div></div><div class="profile-card"><span class="avatar avatar-large">${esc(initials(user.name))}</span><span><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span></div><div class="setting-line"><span><strong>資料來源</strong><small>目前帳號的本機示範資料</small></span><span class="demo-badge"><i></i> 模擬</span></div><div class="setting-line"><span><strong>幣別</strong><small>新台幣（TWD）</small></span><strong>NT$</strong></div></section>
+      <section class="panel settings-location"><div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h2>定位輔助</h2></div><span class="setting-gear">⌖</span></div><p>新增消費時，允許你手動開啟附近商家模擬建議。關閉後仍可手動搜尋或略過地點。</p><label class="switch-row"><span><strong>啟用定位輔助</strong><small>僅在你點選尋找附近商家後啟動</small></span><input type="checkbox" data-filter="locationAssist" ${state.data.profile.locationAssistEnabled ? "checked" : ""}><span class="switch-ui" aria-hidden="true"></span></label><div class="privacy-foot">任何頁面載入與閒置狀態都不會啟用定位。</div></section></div>
+    <section class="panel category-manager"><div class="panel-heading"><div><span class="eyebrow">CATEGORIES</span><h2>個人分類</h2><p>可建立、重新命名或封存分類；被消費紀錄使用的分類會保留歷史關聯。</p></div><button class="button button-primary" data-action="newCategory">＋ 新增分類</button></div>
+      <div class="category-manager-list">${[...state.data.categories].sort((a, b) => a.sortOrder - b.sortOrder).map((category) => { const used = state.data.expenses.some((expense) => expense.categoryId === category.id); return `<div class="category-manager-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-manager-name"><strong>${esc(category.name)}</strong><small>${category.isDefault ? "預設分類" : "自訂分類"}${used ? " · 有歷史紀錄" : ""}</small></span><span class="category-state ${category.isActive ? "active" : "archived"}">${category.isActive ? "使用中" : "已封存"}</span><button class="row-edit-button" data-action="editCategory" data-id="${esc(category.id)}">重新命名</button>${category.isActive ? `<button class="row-edit-button" data-action="archiveCategory" data-id="${esc(category.id)}">封存</button>` : used ? `<span class="muted">保留歷史</span>` : `<button class="row-edit-button danger-link" data-action="askDeleteCategory" data-id="${esc(category.id)}">刪除</button>`}</div>`; }).join("")}</div>
+    </section>
+    <p class="method-note"><span>ⓘ</span> 示範資料儲存在此瀏覽器的 localStorage。此版本尚未串接 Firebase Authentication、Cloud Firestore、Google Maps 或 Places API。</p>
+  </section>`;
+}
+
+function modalView() {
+  const modal = state.modal;
+  if (!modal) return "";
+  if (modal.type === "expense") return expenseModal();
+  if (modal.type === "category") return categoryModal();
+  if (modal.type === "confirm") return confirmModal();
+  return "";
+}
+
+function expenseModal() {
+  const draft = state.draft;
+  const edit = Boolean(draft.id);
+  const errors = state.formErrors || {};
+  const selectedPlace = draft.location?.confirmed;
+  const suggestedServices = state.data.profile.locationAssistEnabled ? `<button class="button button-outline" data-action="locatePlaces">⌖ 尋找附近商家</button>` : `<span class="disabled-hint">定位輔助已關閉，可使用手動搜尋。</span>`;
+  return `<div class="modal-backdrop" data-action="closeModal"><section class="modal expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-title" data-stop-click>
+    <div class="modal-heading"><div><span class="eyebrow">${edit ? "EDIT EXPENSE" : "NEW EXPENSE"}</span><h2 id="expense-title">${edit ? "編輯消費紀錄" : "記下這筆消費"}</h2><p>${edit ? "更新這筆消費的詳細資料。" : "先記下金額與分類，消費地點可以稍後再確認。"}</p></div>${button("×", "closeModal", "icon-button")}</div>
+    <form id="expense-form" novalidate>
+      <div class="amount-entry"><label for="expense-amount">消費金額 <span class="required-mark">*</span></label><div class="amount-input"><span>NT$</span><input id="expense-amount" name="amount" inputmode="numeric" type="number" min="1" step="1" placeholder="0" value="${esc(draft.amount ?? "")}" aria-describedby="amount-error" required autofocus></div>${errors.amount ? `<span id="amount-error" class="field-error" role="alert">${esc(errors.amount)}</span>` : `<small>新台幣整數元</small>`}</div>
+      <div class="form-field"><label for="expense-time">消費時間 <span class="required-mark">*</span></label><input id="expense-time" name="occurredAt" type="datetime-local" value="${esc(draft.occurredAt ? toTaipeiInput(new Date(draft.occurredAt)) : toTaipeiInput())}" required>${errors.occurredAt ? `<span class="field-error" role="alert">${esc(errors.occurredAt)}</span>` : ""}</div>
+      <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
+      <div class="form-field merchant-field"><label for="expense-merchant">商家名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：小巷日和" value="${esc(draft.merchantName || "")}"></div>
+      <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>位置只有在選取商家或地圖點位後才會確認。</small></div><button class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
+        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><span><strong>${esc(draft.location.label || draft.merchantName || "已確認位置")}</strong><small>${esc(draft.location.address || "你已確認這個地點")}</small></span><span class="confirmed-tag">已確認</span></div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
+        ${state.locationHint ? `<div class="location-hint">${esc(state.locationHint)}</div>` : ""}
+        ${state.manualSearch ? `<div class="manual-place-search"><label for="place-query" class="visually-hidden">搜尋商家</label><div class="search-control"><span>⌕</span><input id="place-query" type="search" placeholder="輸入商家或地址" value="${esc(state.placeQuery || "")}" data-filter="placeQuery"><button data-action="searchPlaces">搜尋</button></div></div>` : ""}
+        ${state.placeResults.length ? `<div class="place-suggestions" role="list" aria-label="商家建議">${state.placeResults.map((place, index) => `<button type="button" class="suggestion-row" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button>`).join("")}</div>` : ""}
+        ${state.mapPick ? `<div class="map-pick-panel"><div class="map-pick-heading"><span>點選地圖確認位置</span><small>示意地圖・不含實際導航</small></div>${mapSvg([], null, true)}<p>點一下地圖即可放置一個模擬地點標記。</p></div>` : ""}
+      </div>
+      <div class="form-field note-field"><div class="label-with-count"><label for="expense-note">備註 <span class="optional-mark">選填</span></label><small>${(draft.note || "").length} / 500</small></div><textarea id="expense-note" name="note" rows="3" placeholder="留下一點補充說明⋯">${esc(draft.note || "")}</textarea>${errors.note ? `<span class="field-error" role="alert">${esc(errors.note)}</span>` : ""}</div>
+      <div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${edit ? "儲存變更" : "儲存消費"} <span>→</span></button></div>
+    </form>
+    <div class="mock-service-note"><span>✳</span> 商家搜尋與定位為模擬服務，沒有呼叫外部 API。</div>
+  </section></div>`;
+}
+
+function categoryModal() {
+  const category = state.modal.categoryId ? categoryFor(state.modal.categoryId) : null;
+  const editing = Boolean(category);
+  return `<div class="modal-backdrop" data-action="closeModal"><section class="modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="category-title" data-stop-click><div class="modal-heading"><div><span class="eyebrow">CATEGORY</span><h2 id="category-title">${editing ? "重新命名分類" : "新增個人分類"}</h2></div>${button("×", "closeModal", "icon-button")}</div><form id="category-form"><div class="form-field"><label for="category-name">分類名稱 <span class="required-mark">*</span></label><input id="category-name" name="name" required maxlength="24" value="${esc(category?.name || "")}" placeholder="例如：寵物照護"><small>最多 24 個字元；名稱不可與現有分類重複。</small></div><div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${editing ? "儲存名稱" : "建立分類"}</button></div></form></section></div>`;
+}
+
+function confirmModal() {
+  const modal = state.modal;
+  const details = modal.kind === "expense" ? ["刪除後無法復原，相關統計與地圖也會同步更新。", "永久刪除消費紀錄？"]
+    : modal.kind === "track" ? ["這段路線及其所有位置點都會一併刪除。", "永久刪除這段移動路線？"]
+      : ["此分類目前沒有消費紀錄。", "刪除這個分類？"];
+  const confirmLabel = modal.kind === "category" ? "確認刪除" : "永久刪除";
+  return `<div class="modal-backdrop" data-action="closeModal"><section class="modal compact-modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" data-stop-click><div class="confirm-symbol">!</div><div class="eyebrow">PLEASE CONFIRM</div><h2 id="confirm-title">${details[1]}</h2><p>${details[0]}</p><div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-danger" data-action="confirmAction">${confirmLabel}</button></div></section></div>`;
+}
+
+function render({ restoreFocus = true } = {}) {
+  const active = restoreFocus ? document.activeElement : null;
+  const marker = active?.dataset?.filter;
+  const selStart = active?.selectionStart;
+  const selEnd = active?.selectionEnd;
+  root.innerHTML = state.user && state.data ? appShell() : loginView();
+  if (marker) {
+    const replacement = root.querySelector(`[data-filter="${marker}"]`);
+    replacement?.focus({ preventScroll: true });
+    if (replacement?.setSelectionRange && selStart !== null) replacement.setSelectionRange(selStart, selEnd);
+  }
+  if (state.modal?.type === "expense") requestAnimationFrame(() => root.querySelector("#expense-amount")?.focus({ preventScroll: true }));
+}
+
+async function reloadData() {
+  state.data = await mockService.load(state.user.uid);
+}
+
+function emptyExpenseDraft(expense = null) {
+  return expense ? structuredClone(expense) : { id: null, amount: "", currency: "TWD", occurredAt: toTaipeiInput(), categoryId: activeCategories()[0]?.id || "", merchantName: "", placeId: null, location: null, note: "" };
+}
+function openExpense(expense = null) {
+  state.draft = emptyExpenseDraft(expense);
+  state.modal = { type: "expense" };
+  state.formErrors = {};
+  state.placeResults = [];
+  state.locationHint = "";
+  state.manualSearch = false;
+  state.placeQuery = "";
+  state.mapPick = false;
+  state.accountMenu = false;
+  render({ restoreFocus: false });
+}
+
+async function saveCurrent() {
+  const form = root.querySelector("#expense-form");
+  const values = new FormData(form);
+  const draft = { ...state.draft,
+    amount: String(values.get("amount") || "").trim(), occurredAt: String(values.get("occurredAt") || ""),
+    categoryId: String(values.get("categoryId") || ""), merchantName: String(values.get("merchantName") || "").trim(), note: String(values.get("note") || ""),
+  };
+  const occurredAt = parseTaipeiInput(draft.occurredAt);
+  const errors = validateExpense({ ...draft, occurredAt });
+  const category = categoryFor(draft.categoryId);
+  if (category && !category.isActive && !state.data.expenses.some((expense) => expense.id === draft.id && expense.categoryId === category.id)) errors.categoryId = "請選擇使用中的分類。";
+  if (Object.keys(errors).length) { state.draft = draft; state.formErrors = errors; render({ restoreFocus: false }); root.querySelector("#expense-amount")?.focus(); return; }
+  const now = new Date().toISOString();
+  const document = { ...draft, amount: Number(draft.amount), currency: "TWD", occurredAt, merchantName: draft.location?.confirmed ? (draft.location.merchantName || draft.merchantName || null) : (draft.merchantName || null),
+    location: draft.location?.confirmed ? draft.location : null, placeId: draft.location?.confirmed ? (draft.location.placeId || null) : null,
+    note: draft.note || "", updatedAt: now, createdAt: draft.createdAt || now };
+  if (draft.id) state.data.expenses = state.data.expenses.map((expense) => expense.id === draft.id ? document : expense);
+  else state.data.expenses.push({ ...document, id: `exp-${crypto.randomUUID()}` });
+  await mockService.save(state.user.uid, state.data);
+  state.modal = null; state.draft = null;
+  toast(draft.id ? "消費紀錄已更新，分析資料已重新計算。" : "消費已儲存，首頁與分析資料已更新。");
+  render({ restoreFocus: false });
+}
+
+async function updateStateAndRender(message, type = "success") {
+  await mockService.save(state.user.uid, state.data);
+  state.modal = null;
+  render({ restoreFocus: false });
+  if (message) toast(message, type);
+}
+
+function openSettings() { state.view = "settings"; state.accountMenu = false; state.modal = null; render({ restoreFocus: false }); }
+
+async function activateAction(action, target) {
+  switch (action) {
+    case "googleLogin": toast("先建立 Firebase 專案並啟用 Google 驗證，才能使用你的 Google 帳號登入。", "info"); break;
+    case "openDemoAccounts":
+      state.modal = { type: "accountPicker" };
+      render({ restoreFocus: false });
+      break;
+    case "closeModal": state.modal = null; state.formErrors = {}; render({ restoreFocus: false }); break;
+    case "chooseAccount":
+      state.user = await mockService.signIn(target.dataset.uid); await reloadData();
+      state.view = "dashboard"; state.period = "month"; state.modal = null; render({ restoreFocus: false });
+      toast(`已進入 ${state.user.name} 的獨立示範帳本。`); break;
+    case "navigate": state.view = target.dataset.view; state.modal = null; state.accountMenu = false; state.selectedMapId = null; render({ restoreFocus: false }); break;
+    case "newExpense": openExpense(); break;
+    case "editExpense": { const expense = state.data.expenses.find((item) => item.id === target.dataset.id); if (expense) openExpense(expense); break; }
+    case "askDeleteExpense": state.modal = { type: "confirm", kind: "expense", id: target.dataset.id }; render({ restoreFocus: false }); break;
+    case "confirmAction": await confirmAction(); break;
+    case "signOut": await mockService.signOut(); state.user = null; state.data = null; state.view = "dashboard"; state.modal = null; state.accountMenu = false; state.activeTrack = null; render({ restoreFocus: false }); toast("已登出，私人資料已從畫面清除。", "info"); break;
+    case "accountMenu": state.accountMenu = !state.accountMenu; render({ restoreFocus: false }); break;
+    case "period": state.period = target.dataset.period; if (state.period === "custom" && (!state.customStart || !state.customEnd)) { const today = new Date(); state.customEnd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(today); state.customStart = state.customEnd.slice(0, 8) + "01"; } render(); break;
+    case "clearExpenseFilters": state.expenseFilters = { query: "", categoryId: "", start: "", end: "" }; render({ restoreFocus: false }); break;
+    case "locatePlaces": {
+      state.locationHint = "正在使用模擬定位尋找附近商家⋯"; state.placeResults = []; render({ restoreFocus: false });
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      state.placeResults = await mockService.suggestPlaces("", { lat: 25.0412, lng: 121.5654 }); state.locationHint = state.placeResults.length ? "模擬定位完成，請選取商家後再確認地點。" : "沒有商家建議，仍可手動搜尋或略過地點。"; render({ restoreFocus: false }); break;
+    }
+    case "toggleManualSearch": state.manualSearch = !state.manualSearch; state.placeResults = []; state.locationHint = ""; render({ restoreFocus: false }); break;
+    case "searchPlaces": {
+      state.placeResults = await mockService.suggestPlaces(state.placeQuery || "");
+      state.locationHint = state.placeResults.length ? "請選取符合的商家，選取後才會確認座標。" : "找不到符合的商家；你可以略過地點或改用地圖選點。";
+      render({ restoreFocus: false }); break;
+    }
+    case "confirmPlace": {
+      const place = state.placeResults[Number(target.dataset.index)]; if (!place) break;
+      const mappedCategory = suggestedCategory(state.data.categories, place.categoryName);
+      state.draft.location = { lat: place.lat, lng: place.lng, label: place.address, address: place.address, merchantName: place.merchantName, placeId: place.placeId, confirmed: true };
+      state.draft.merchantName = place.merchantName; if (mappedCategory) state.draft.categoryId = mappedCategory.id;
+      state.placeResults = []; state.manualSearch = false; state.mapPick = false; state.locationHint = "商家與分類已建議；你仍可在儲存前修改分類。"; render({ restoreFocus: false }); break;
+    }
+    case "clearPlace": state.draft.location = null; state.draft.placeId = null; state.locationHint = "已移除確認地點；這筆消費仍可照常儲存。"; render({ restoreFocus: false }); break;
+    case "toggleMapPick": state.mapPick = !state.mapPick; state.placeResults = []; state.locationHint = ""; render({ restoreFocus: false }); break;
+    case "selectMapMarker": state.selectedMapId = target.dataset.id; render({ restoreFocus: false }); break;
+    case "newCategory": state.modal = { type: "category" }; render({ restoreFocus: false }); break;
+    case "editCategory": state.modal = { type: "category", categoryId: target.dataset.id }; render({ restoreFocus: false }); break;
+    case "archiveCategory": {
+      const category = categoryFor(target.dataset.id); if (!category) break;
+      category.isActive = false; category.updatedAt = new Date().toISOString(); await updateStateAndRender(`「${category.name}」已封存，歷史紀錄仍會保留。`); break;
+    }
+    case "askDeleteCategory": state.modal = { type: "confirm", kind: "category", id: target.dataset.id }; render({ restoreFocus: false }); break;
+    case "askDeleteTrack": state.modal = { type: "confirm", kind: "track", id: target.dataset.id }; render({ restoreFocus: false }); break;
+    case "startTrack": startTrack(); break;
+    case "addTrackPoint": addTrackPoint(); break;
+    case "resumeTrack": if (state.activeTrack) { state.activeTrack.status = "recording"; state.activeTrack.resumedAt = new Date().toISOString(); render({ restoreFocus: false }); toast("已恢復前景記錄；中斷期間沒有新增位置點。", "info"); } break;
+    case "finishTrack": finishTrack(); break;
+    case "saveTrack": await saveTrack(); break;
+    case "discardTrack": state.activeTrack = null; state.trackSummary = null; render({ restoreFocus: false }); toast("本次未保存的移動記錄已放棄。", "info"); break;
+    case "scrollToTracker": root.querySelector("#tracker")?.scrollIntoView({ behavior: "smooth", block: "center" }); break;
+    default: break;
+  }
+}
+
+async function confirmAction() {
+  const modal = state.modal;
+  if (modal.kind === "expense") {
+    state.data.expenses = state.data.expenses.filter((expense) => expense.id !== modal.id);
+    await updateStateAndRender("消費紀錄已永久刪除，清單與分析已同步更新。");
+  } else if (modal.kind === "track") {
+    state.data.movementSessions = state.data.movementSessions.filter((session) => session.id !== modal.id);
+    await updateStateAndRender("路線與所有位置點已一併刪除。");
+  } else if (modal.kind === "category") {
+    const category = categoryFor(modal.id);
+    if (!category || state.data.expenses.some((expense) => expense.categoryId === category.id)) { toast("這個分類已有消費紀錄，請封存以保留歷史關聯。", "error"); state.modal = null; render({ restoreFocus: false }); return; }
+    state.data.categories = state.data.categories.filter((item) => item.id !== modal.id);
+    await updateStateAndRender("分類已刪除。");
+  }
+}
+
+async function saveCategory() {
+  const name = new FormData(root.querySelector("#category-form")).get("name").trim();
+  if (!name) { toast("請輸入分類名稱。", "error"); return; }
+  if (name.length > 24) { toast("分類名稱最多 24 個字元。", "error"); return; }
+  const existing = state.data.categories.find((item) => item.name.trim().toLowerCase() === name.toLowerCase() && item.id !== state.modal.categoryId);
+  if (existing) { toast("分類名稱不可重複（不分大小寫）。", "error"); return; }
+  if (state.modal.categoryId) {
+    const category = categoryFor(state.modal.categoryId); const oldName = category.name;
+    category.name = name; category.updatedAt = new Date().toISOString();
+    toast(`「${oldName}」已重新命名為「${name}」，歷史紀錄關聯已保留。`);
+  } else {
+    state.data.categories.push({ id: `cat-${crypto.randomUUID()}`, name, isDefault: false, isActive: true, sortOrder: state.data.categories.length, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    toast(`已新增「${name}」分類。`);
+  }
+  await mockService.save(state.user.uid, state.data); state.modal = null; render({ restoreFocus: false });
+}
+
+function startTrack() {
+  if (state.activeTrack || state.trackSummary) { toast("請先完成或放棄目前這段移動記錄。", "error"); return; }
+  const type = root.querySelector("#activity-type")?.value;
+  if (type !== "commute" && type !== "personal") { toast("請先選擇通勤或個人移動。", "error"); return; }
+  const now = new Date().toISOString();
+  state.activeTrack = { id: `session-${crypto.randomUUID()}`, activityType: type, status: "recording", startedAt: now, points: [{ sequence: 0, location: { lat: 25.0412, lng: 121.5654 }, recordedAt: now, accuracyMeters: 12 }] };
+  state.trackSummary = null; render({ restoreFocus: false }); toast("已開始前景模擬定位。要增加路線點，請手動點選「加入模擬位置點」。", "info");
+}
+
+function addTrackPoint() {
+  const active = state.activeTrack;
+  if (!active || active.status !== "recording") return;
+  const previous = active.points.at(-1);
+  const count = active.points.length;
+  const lat = 25.0412 + count * .00065;
+  const lng = 121.5654 + count * .00048;
+  const recorded = new Date(new Date(active.startedAt).getTime() + count * 1000 * 60).toISOString();
+  active.points.push({ sequence: count, location: { lat, lng }, recordedAt: recorded, accuracyMeters: count % 5 === 0 ? 112 : 14 });
+  render({ restoreFocus: false });
+  const result = calculateTrack(active.points);
+  toast(result.distanceAvailable ? `已新增定位點，估算路程 ${displayKm(result.distanceMeters)} km。` : "已新增定位點；目前有效點數不足，無法計算里程。", result.distanceAvailable ? "success" : "info");
+}
+
+function finishTrack() {
+  const active = state.activeTrack;
+  if (!active) return;
+  active.status = "completed";
+  const result = calculateTrack(active.points);
+  const last = active.points.at(-1)?.recordedAt || active.startedAt;
+  const durationSeconds = Math.max(0, Math.round((new Date(last) - new Date(active.startedAt)) / 1000));
+  state.trackSummary = { ...structuredClone(active), ...result, durationSeconds, usablePointCount: result.usablePoints.length, endedAt: last };
+  state.activeTrack = null;
+  render({ restoreFocus: false });
+  if (!result.distanceAvailable) toast("有效定位點不足，請新增位置點後再保存路線。", "error");
+}
+
+async function saveTrack() {
+  const summary = state.trackSummary;
+  if (!summary?.distanceAvailable) return;
+  const session = { id: summary.id, activityType: summary.activityType, status: "completed", startedAt: summary.startedAt,
+    endedAt: summary.endedAt, durationSeconds: summary.durationSeconds, distanceMeters: summary.distanceMeters,
+    points: summary.points, pointCount: summary.points.length, createdAt: summary.startedAt, updatedAt: new Date().toISOString() };
+  state.data.movementSessions.push(session);
+  await mockService.save(state.user.uid, state.data);
+  state.trackSummary = null; render({ restoreFocus: false }); toast("移動路線已保存，期間統計已更新。");
+}
+
+root.addEventListener("click", async (event) => {
+  const actionNode = event.target.closest("[data-action]");
+  const dialog = event.target.closest("[data-stop-click]");
+  const clickInsideModal = actionNode?.dataset.action === "closeModal" && dialog && actionNode.contains(dialog);
+  if (actionNode && !clickInsideModal) { event.preventDefault(); await activateAction(actionNode.dataset.action, actionNode); return; }
+  const map = event.target.closest("[data-map-click]");
+  if (map && state.mapPick) {
+    const rect = map.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    state.draft.location = { lat: +(25.05 - y * .024).toFixed(6), lng: +(121.517 + x * .058).toFixed(6), label: "已確認的地圖選點", address: "你手動選取的位置", confirmed: true, merchantName: state.draft.merchantName || "地圖選點" };
+    state.draft.merchantName ||= "地圖選點"; state.mapPick = false; state.locationHint = "位置已確認；儲存前仍可移除或修改商家名稱。"; render({ restoreFocus: false });
+  }
+});
+
+root.addEventListener("submit", async (event) => {
+  if (event.target.id === "expense-form") { event.preventDefault(); await saveCurrent(); }
+  if (event.target.id === "category-form") { event.preventDefault(); await saveCategory(); }
+});
+
+root.addEventListener("input", (event) => {
+  const target = event.target;
+  if (target.id === "expense-note") {
+    const count = root.querySelector(".label-with-count small");
+    if (count) count.textContent = `${target.value.length} / 500`;
+  }
+  if (target.dataset.filter === "expenseQuery") { state.expenseFilters.query = target.value; render(); }
+  if (target.dataset.filter === "customStart") { state.customStart = target.value; render(); }
+  if (target.dataset.filter === "customEnd") { state.customEnd = target.value; render(); }
+  if (target.dataset.filter === "placeQuery") state.placeQuery = target.value;
+});
+
+root.addEventListener("change", async (event) => {
+  const target = event.target;
+  const filter = target.dataset.filter;
+  if (target.name === "categoryId") state.draft.categoryId = target.value;
+  if (filter === "customStart") state.customStart = target.value;
+  if (filter === "customEnd") state.customEnd = target.value;
+  if (filter === "expenseCategory") state.expenseFilters.categoryId = target.value;
+  if (filter === "expenseStart") state.expenseFilters.start = target.value;
+  if (filter === "expenseEnd") state.expenseFilters.end = target.value;
+  if (filter === "movementType") state.movementFilters.type = target.value;
+  if (filter === "movementStart") state.movementFilters.start = target.value;
+  if (filter === "movementEnd") state.movementFilters.end = target.value;
+  if (filter === "locationAssist") { state.data.profile.locationAssistEnabled = target.checked; await mockService.save(state.user.uid, state.data); toast(target.checked ? "定位輔助已啟用；只有點選尋找附近商家才會啟動。" : "定位輔助已關閉，手動搜尋仍可使用。"); }
+  if (filter?.startsWith("expense") || filter?.startsWith("movement") || filter === "customStart" || filter === "customEnd") render();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!state.activeTrack) return;
+  if (document.hidden && state.activeTrack.status === "recording") {
+    state.activeTrack.status = "interrupted";
+    state.activeTrack.interruptedAt = new Date().toISOString();
+  } else if (!document.hidden && state.activeTrack.status === "interrupted") {
+    render({ restoreFocus: false });
+    toast("頁面離開前景，記錄已中斷。請選擇繼續、結束或放棄。", "info");
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n" && state.user) { event.preventDefault(); openExpense(); }
+  if (event.key === "Escape" && state.modal) { state.modal = null; render({ restoreFocus: false }); }
+});
+
+async function boot() {
+  try { state.users = await mockService.getUsers(); }
+  finally { render({ restoreFocus: false }); }
+}
+boot();
