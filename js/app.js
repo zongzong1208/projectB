@@ -60,7 +60,7 @@ function loginView() {
   return `<main class="login-page">
     <section class="login-card">
       <div class="login-brand">${brandMark}<span>生活帳本</span></div>
-      <div class="login-art" aria-hidden="true"><div class="art-sun"></div><div class="art-hill hill-back"></div><div class="art-hill hill-front"></div><div class="art-pin">⌖</div><div class="art-path"></div><span class="art-label label-one">每一筆，都有跡可循</span><span class="art-label label-two">Spend with intention</span></div>
+      <div class="login-art" aria-hidden="true"><span class="art-label label-one">每一筆，都有跡可循</span><span class="art-label label-two">Spend with intention</span></div>
       <div class="login-copy"><span class="eyebrow">YOUR LIFE, IN BALANCE</span><h1>把日常，記得剛剛好。</h1><p>記下每一筆生活支出，也留住走過的地方。用簡單而清楚的方式，慢慢看見自己的生活節奏。</p>
         <div class="login-benefits"><span>✳ 支出與地點一併整理</span><span>✳ 週・月・自訂分析</span><span>✳ 移動路線與里程回顧</span></div>
         <button class="google-button" data-action="googleLogin"><span class="google-g">G</span><span>Google 登入（尚未設定）</span><span class="button-arrow">↗</span></button>
