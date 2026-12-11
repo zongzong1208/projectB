@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validUserProfile() {
+      return request.resource.data.keys().hasAll([
+          'displayName', 'email', 'photoURL', 'currency',
+          'locationAssistEnabled', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'displayName', 'email', 'photoURL', 'currency',
+          'locationAssistEnabled', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 320
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && request.resource.data.currency == 'TWD'
+        && request.resource.data.locationAssistEnabled is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validCategory(categoryId) {
+      return request.resource.data.keys().hasAll([
+          'id', 'name', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'name', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == categoryId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.isDefault is bool
+        && request.resource.data.isActive is bool
+        && request.resource.data.sortOrder is int
+        && request.resource.data.sortOrder >= 0
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validLocation(location) {
+      return location == null || (
+        location is map
+        && location.keys().hasAll(['lat', 'lng', 'label', 'address', 'confirmed', 'merchantName', 'placeId'])
+        && location.keys().hasOnly(['lat', 'lng', 'label', 'address', 'confirmed', 'merchantName', 'placeId'])
+        && (location.lat is int || location.lat is float)
+        && location.lat >= -90 && location.lat <= 90
+        && (location.lng is int || location.lng is float)
+        && location.lng >= -180 && location.lng <= 180
+        && location.label is string && location.label.size() <= 500
+        && location.address is string && location.address.size() <= 500
+        && location.confirmed == true
+        && (location.merchantName == null || (location.merchantName is string && location.merchantName.size() <= 200))
+        && (location.placeId == null || (location.placeId is string && location.placeId.size() <= 300))
+      );
+    }
+
+    function validExpense(expenseId) {
+      return request.resource.data.keys().hasAll([
+          'id', 'amount', 'currency', 'occurredAt', 'categoryId', 'merchantName',
+          'placeId', 'location', 'note', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'amount', 'currency', 'occurredAt', 'categoryId', 'merchantName',
+          'placeId', 'location', 'note', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == expenseId
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 100000000
+        && request.resource.data.currency == 'TWD'
+        && request.resource.data.occurredAt is timestamp
+        && request.resource.data.categoryId is string
+        && request.resource.data.categoryId.size() > 0
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/categories/$(request.resource.data.categoryId))
+        && (request.resource.data.merchantName == null || (request.resource.data.merchantName is string && request.resource.data.merchantName.size() <= 200))
+        && (request.resource.data.placeId == null || (request.resource.data.placeId is string && request.resource.data.placeId.size() <= 300))
+        && validLocation(request.resource.data.location)
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validMovementSession(sessionId) {
+      return request.resource.data.keys().hasAll([
+          'id', 'activityType', 'status', 'startedAt', 'endedAt', 'durationSeconds',
+          'distanceMeters', 'pointCount', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id', 'activityType', 'status', 'startedAt', 'endedAt', 'durationSeconds',
+          'distanceMeters', 'pointCount', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == sessionId
+        && request.resource.data.activityType in ['commute', 'personal']
+        && request.resource.data.status == 'completed'
+        && request.resource.data.startedAt is timestamp
+        && request.resource.data.endedAt is timestamp
+        && request.resource.data.durationSeconds is int
+        && request.resource.data.durationSeconds >= 0
+        && (request.resource.data.distanceMeters is int || request.resource.data.distanceMeters is float)
+        && request.resource.data.distanceMeters >= 0
+        && request.resource.data.pointCount is int
+        && request.resource.data.pointCount >= 0
+        && request.resource.data.pointCount <= 10000
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validMovementPoint() {
+      let location = request.resource.data.location;
+      return request.resource.data.keys().hasAll(['sequence', 'location', 'recordedAt', 'accuracyMeters'])
+        && request.resource.data.keys().hasOnly(['sequence', 'location', 'recordedAt', 'accuracyMeters'])
+        && request.resource.data.sequence is int
+        && request.resource.data.sequence >= 0
+        && location is map
+        && location.keys().hasAll(['lat', 'lng'])
+        && location.keys().hasOnly(['lat', 'lng'])
+        && (location.lat is int || location.lat is float)
+        && location.lat >= -90 && location.lat <= 90
+        && (location.lng is int || location.lng is float)
+        && location.lng >= -180 && location.lng <= 180
+        && request.resource.data.recordedAt is timestamp
+        && (request.resource.data.accuracyMeters is int || request.resource.data.accuracyMeters is float)
+        && request.resource.data.accuracyMeters >= 0
+        && request.resource.data.accuracyMeters <= 10000;
+    }
+
+    match /users/{uid} {
+      allow read: if signedInAs(uid);
+      allow create, update: if signedInAs(uid) && validUserProfile();
+      allow delete: if false;
+
+      match /categories/{categoryId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validCategory(categoryId);
+        allow delete: if signedInAs(uid);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validExpense(expenseId);
+        allow delete: if signedInAs(uid);
+      }
+
+      match /movementSessions/{sessionId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validMovementSession(sessionId);
+        allow delete: if signedInAs(uid);
+
+        match /points/{pointId} {
+          allow read: if signedInAs(uid);
+          allow create, update: if signedInAs(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/movementSessions/$(sessionId))
+            && validMovementPoint();
+          allow delete: if signedInAs(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/movementSessions/$(sessionId));
+        }
+      }
+    }
+  }
+}

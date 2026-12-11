@@ -56,6 +56,11 @@ const seedState = (uid) => {
   };
 };
 
+const emptyState = (displayName = "我的帳本") => ({
+  profile: { displayName: displayName || "我的帳本", currency: "TWD", locationAssistEnabled: true },
+  categories: defaultCategories(), expenses: [], movementSessions: [],
+});
+
 function readDatabase() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
   catch { return {}; }
@@ -65,21 +70,30 @@ function writeDatabase(db) {
 }
 
 export const mockService = {
+  getStored(uid) {
+    const db = readDatabase();
+    return db[uid] ? structuredClone(db[uid]) : null;
+  },
   async getUsers() { return DEMO_USERS.map((user) => ({ ...user })); },
   async signIn(uid) {
     if (!DEMO_USERS.some((user) => user.uid === uid)) throw new Error("找不到這個示範帳號。");
     return DEMO_USERS.find((user) => user.uid === uid);
   },
   async signOut() { return true; },
-  async load(uid) {
-    if (!uid || !DEMO_USERS.some((user) => user.uid === uid)) throw new Error("請先登入示範帳號。");
+  async load(uid, identity = {}) {
+    if (!uid) throw new Error("請先登入帳號。");
     const db = readDatabase();
-    if (!db[uid]) db[uid] = seedState(uid);
+    if (!db[uid]) {
+      const demoUser = DEMO_USERS.find((user) => user.uid === uid);
+      db[uid] = demoUser ? seedState(uid) : emptyState(identity.displayName);
+    } else if (!DEMO_USERS.some((user) => user.uid === uid) && identity.displayName) {
+      db[uid].profile.displayName = identity.displayName;
+    }
     writeDatabase(db);
     return structuredClone(db[uid]);
   },
   async save(uid, state) {
-    if (!uid || !DEMO_USERS.some((user) => user.uid === uid)) throw new Error("無法存取這個示範帳號。");
+    if (!uid) throw new Error("無法儲存未登入帳號的資料。");
     const db = readDatabase();
     db[uid] = structuredClone(state);
     writeDatabase(db);

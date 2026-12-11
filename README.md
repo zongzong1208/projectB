@@ -1,6 +1,6 @@
-# 生活帳本前端示範版
+# 生活帳本
 
-依《個人生活地點紀錄與記帳管理系統_最終系統規格書》製作的原生 HTML、CSS、JavaScript 前端。畫面、資料規則與儲存服務分開；目前使用 `mock-service.js` 和瀏覽器 `localStorage` 模擬 Firebase Auth、Firestore、Google Places 與位置取樣，沒有外部 API 呼叫。
+以原生 HTML、CSS、JavaScript 製作的個人生活記帳應用。Google 登入使用 Firebase Authentication；Google 帳號的個人分類、消費紀錄、設定和移動路線同步至 Firestore。示範帳號資料仍保存在此瀏覽器的 `localStorage`。
 
 ## 啟動
 
@@ -10,27 +10,44 @@
 python -m http.server 4173
 ```
 
-瀏覽器開啟 `http://localhost:4173`。登入畫面可選擇兩組示範帳號。兩個帳號的示範資料分開保存。此版本沒有連接真實 Google 帳號、Firebase、Google Maps 或 Places。
+瀏覽器開啟 `http://localhost:4173`。Google 登入可使用已設定的 Firebase 專案；示範帳號資料用來預覽記帳流程。瀏覽器定位只在使用者按下「尋找附近商家」或「開始 GPS 記錄」後啟動。
 
-## 頁面與流程
+## Google Maps 設定
 
-- **總覽**：本週／本月／自訂支出摘要、分類概況、最近紀錄及移動里程。
-- **消費紀錄**：依日期、分類及商家篩選；新增、編輯與確認刪除。
-- **新增／編輯消費**：TWD 正整數、Asia/Taipei 時間、有效分類、最多 500 字備註；可略過地點、模擬搜尋商家或手動地圖選點。只有確認選取後才保存座標。分類建議可修改。
-- **消費地圖**：套用相同週／月／自訂期間，只呈現已確認座標；地圖以本機 SVG 示意，不使用外部地圖服務。
-- **支出分析**：期間總額、筆數、分類金額與占比；無地點消費仍參與分析。
-- **移動記錄**：明確選擇通勤／個人移動後手動開始；只有按「加入模擬位置點」才取得示範點。可結束後檢視並保存路線，或放棄。頁面進入背景時會停止並提示中斷，不產生背景點。
-- **設定與分類管理**：定位輔助開關、分類新增／改名／封存；有歷史消費的分類不能刪除。
+Firebase 專案為 `life-ledger-projectb-1208`。要載入地圖與 Places 搜尋，需要在 Google Cloud 專案啟用 **Maps JavaScript API** 與 **Places API (New)**，建立瀏覽器 API 金鑰，並為專案連結 Google Maps Platform 帳單帳戶。
 
-## 資料分層
+金鑰應限制為以下 HTTP referrer，並限制只能呼叫 Maps JavaScript API 與 Places API：
+
+- `https://zongzong1208.github.io/*`
+- `http://localhost:4173/*`
+
+將受限制的瀏覽器金鑰填入 `js/maps-config.js` 的 `GOOGLE_MAPS_API_KEY`。瀏覽器金鑰會出現在網頁中，安全性仰賴 referrer 與 API 限制；不要使用 Firebase Authentication 的 Web API key 取代 Maps 金鑰。未設定金鑰時，地圖區會顯示設定提示，附近商家與手動地圖選點不會呼叫模擬資料。
+
+Firebase Authentication 的授權網域包含 `zongzong1208.github.io` 和 `localhost`。
+
+## 功能
+
+- **消費地點**：按下「尋找附近商家」時才要求一次定位權限，再以 Places 搜尋附近商家；也可用 Google Places 搜尋商家，或直接在 Google 地圖點選座標。只有使用者確認後才會連同座標保存。
+- **消費地圖**：以 Google Maps 顯示已確認座標的消費標記；相同位置合併，可查看該地點的消費摘要。
+- **移動記錄**：使用者手動開始後請求 GPS 權限，透過瀏覽器 Geolocation API 前景記錄位置；可查看即時路線、估算公里數並保存。切到背景時停止追蹤，回到頁面後可重新授權定位並繼續。
+- **路線回顧**：可查看已保存路線的 Google 地圖軌跡；里程使用定位點間直線距離估算，不代表道路導航里程。
+- **總覽與分析**：依週、月或自訂期間查看支出、分類與移動里程。
+- **分類與設定**：新增、改名或封存分類；管理定位輔助選項。
+
+## 資料分層與限制
 
 - `js/domain.js`：資料驗證、Asia/Taipei 期間界線、分類加總、Haversine 里程與輸入格式工具。
-- `js/mock-service.js`：登入帳號、依 UID 隔離的示範資料、商家建議及 localStorage 儲存。
-- `js/app.js`：頁面、互動流程與模擬服務呼叫。
-- `styles.css`：RWD、桌面導覽、手機底部導覽及元件樣式。
+- `js/mock-service.js`：示範帳號資料及按 Firebase UID 區隔的本機 `localStorage` 資料；舊 Google 帳號的本機資料會在第一次成功連接 Firestore 時遷移。
+- `js/firebase-data.js`：Firestore 讀寫、日期轉換和路線點子集合管理。
+- `firestore.rules`：依登入 UID 隔離資料，並驗證欄位、資料型別與範圍。
+- `firestore.indexes.json`：目前只使用單集合讀取，沒有額外複合索引需求。
+- `js/maps-service.js`：Google Maps / Places 載入、商家搜尋與瀏覽器定位封裝。
+- `js/maps-config.js`：Google Maps 瀏覽器 API 金鑰設定。
+- `js/firebase-auth.js`、`js/firebase-config.js`：Firebase Web SDK 與 Google Authentication 設定。
+- `js/app.js`：頁面、互動流程、地圖標記和 GPS 路線記錄。
 
-後續串接 Firebase 時，以實際 Auth UID 取代示範 UID，將 `mock-service.js` 換成 Firestore repository，並以 Firebase Rules 強制資料隔離。本機示範隔離只用來測試操作流程，不是安全機制。
+Firestore Standard 資料庫建立於 Taiwan (`asia-east1`)。資料路徑為 `users/{uid}`、`users/{uid}/categories/{categoryId}`、`users/{uid}/expenses/{expenseId}`、`users/{uid}/movementSessions/{sessionId}`，路線點存於 `movementSessions/{sessionId}/points/{pointId}`。Firestore Security Rules 需部署至 Firebase 專案後，Google 登入後的雲端讀寫才會成功；部署前目前的拒絕所有規則會阻止存取。規則已作為嚴格驗證原型，正式上線前仍需在 Firebase Rules Emulator 驗證實際資料流程。
 
-## 功能驗證
+定位需 HTTPS 或 `localhost`，且由使用者允許瀏覽器定位權限。一般瀏覽器無法保證頁面在背景、裝置鎖屏或關閉後持續追蹤。Google Maps 服務依 Google Maps Platform 的方案與用量計費。Firestore 讀寫和資料保存量依 Firebase 方案及用量限制；目前 Firebase 專案為 Spark 免費方案。
 
-執行 `npm test` 跑資料規則測試。互動頁面需透過 HTTP 開啟（不要直接以 `file://` 開啟 ES module）。規格中 Firebase Rules、OAuth、跨裝置同步及正式 Maps/Places API 網域設定屬後端／部署驗收，本前端模擬版不宣稱已通過這些項目。
+本機需部署 Firestore 規則時，可在 Firebase CLI 登入後執行 `firebase deploy --only firestore:rules,firestore:indexes`。互動頁面需透過 HTTP 開啟，不要以 `file://` 直接開啟 ES module。
