@@ -39,7 +39,7 @@ Firebase Authentication 的授權網域包含 `zongzong1208.github.io` 和 `loca
 - `js/domain.js`：資料驗證、Asia/Taipei 期間界線、分類加總、Haversine 里程與輸入格式工具。
 - `js/mock-service.js`：示範帳號資料及按 Firebase UID 區隔的本機 `localStorage` 資料；舊 Google 帳號的本機資料會在第一次成功連接 Firestore 時遷移。
 - `js/firebase-data.js`：使用 Firebase Web SDK 讀寫 Firestore、轉換日期，並管理路線點子集合。
-- `firestore.rules`：限制 Firebase Authentication 使用者只能讀寫自己的 UID 路徑，並驗證文件欄位、型別、大小、數值範圍與更新時間。
+- `firestore.rules`：限制 Firebase Authentication 使用者只能讀寫自己的 UID 路徑，並驗證文件欄位、型別、大小、數值範圍、更新時間和消費分類關聯。
 - `firestore.indexes.json`：目前只使用單集合讀取，沒有額外複合索引需求。
 - `js/maps-service.js`：Google Maps / Places 載入、商家搜尋與瀏覽器定位封裝。
 - `js/maps-config.js`：Google Maps 瀏覽器 API 金鑰設定。

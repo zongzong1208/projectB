@@ -78,6 +78,16 @@ service cloud.firestore {
       );
     }
 
+    function validExpenseCategory(uid, categoryId, previousCategoryId) {
+      let categoryPath = /databases/$(database)/documents/users/$(uid)/categories/$(categoryId);
+      return existsAfter(categoryPath)
+        && getAfter(categoryPath).data.id == categoryId
+        && (
+          getAfter(categoryPath).data.isActive == true
+          || (categoryId == previousCategoryId && getAfter(categoryPath).data.isActive == false)
+        );
+    }
+
     function validExpense(data, expenseId) {
       return hasExactKeys(data, [
           'id', 'amount', 'currency', 'occurredAt', 'categoryId', 'merchantName',
@@ -153,10 +163,12 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid)
           && validExpense(request.resource.data, expenseId)
+          && validExpenseCategory(uid, request.resource.data.categoryId, null)
           && request.resource.data.createdAt <= request.time
           && request.resource.data.updatedAt == request.time;
         allow update: if isOwner(uid)
           && validExpense(request.resource.data, expenseId)
+          && validExpenseCategory(uid, request.resource.data.categoryId, resource.data.categoryId)
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedAt == request.time;
         allow delete: if isOwner(uid);

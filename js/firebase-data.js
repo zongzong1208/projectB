@@ -92,10 +92,10 @@ function sessionToDocuments(session) {
   };
 }
 
-async function commitOperations(operations) {
-  for (let offset = 0; offset < operations.length; offset += 450) {
+async function commitOperations(operations, batchSize = 450) {
+  for (let offset = 0; offset < operations.length; offset += batchSize) {
     const batch = writeBatch(db);
-    for (const operation of operations.slice(offset, offset + 450)) {
+    for (const operation of operations.slice(offset, offset + batchSize)) {
       if (operation.type === "delete") batch.delete(operation.ref);
       else batch.set(operation.ref, operation.data);
     }
@@ -238,7 +238,9 @@ export const firebaseDataService = {
         expenseOperations.push({ type: "set", ref: doc(userCollection(uid, "expenses"), expense.id), data: expenseToDocument(expense) });
       }
     }
-    await commitOperations(expenseOperations);
+    // Each expense rule checks its category document; small batches stay below
+    // Firestore's aggregate document-access limit for batched writes.
+    await commitOperations(expenseOperations, 15);
 
     for (const session of state.movementSessions) {
       const old = oldSessionById.get(session.id);
