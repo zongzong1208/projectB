@@ -38,16 +38,19 @@ Firebase Authentication 的授權網域包含 `zongzong1208.github.io` 和 `loca
 
 - `js/domain.js`：資料驗證、Asia/Taipei 期間界線、分類加總、Haversine 里程與輸入格式工具。
 - `js/mock-service.js`：示範帳號資料及按 Firebase UID 區隔的本機 `localStorage` 資料；舊 Google 帳號的本機資料會在第一次成功連接 Firestore 時遷移。
-- `js/firebase-data.js`：Firestore 讀寫、日期轉換和路線點子集合管理。
-- `firestore.rules`：依登入 UID 隔離資料，並驗證欄位、資料型別與範圍。
+- `js/firebase-data.js`：使用 Firebase Web SDK 讀寫 Firestore、轉換日期，並管理路線點子集合。
+- `firestore.rules`：限制 Firebase Authentication 使用者只能讀寫自己的 UID 路徑，並驗證文件欄位、型別、大小、數值範圍與更新時間。
 - `firestore.indexes.json`：目前只使用單集合讀取，沒有額外複合索引需求。
 - `js/maps-service.js`：Google Maps / Places 載入、商家搜尋與瀏覽器定位封裝。
 - `js/maps-config.js`：Google Maps 瀏覽器 API 金鑰設定。
 - `js/firebase-auth.js`、`js/firebase-config.js`：Firebase Web SDK 與 Google Authentication 設定。
 - `js/app.js`：頁面、互動流程、地圖標記和 GPS 路線記錄。
 
-Firestore Standard 資料庫建立於 Taiwan (`asia-east1`)。資料路徑為 `users/{uid}`、`users/{uid}/categories/{categoryId}`、`users/{uid}/expenses/{expenseId}`、`users/{uid}/movementSessions/{sessionId}`，路線點存於 `movementSessions/{sessionId}/points/{pointId}`。Firestore Security Rules 需部署至 Firebase 專案後，Google 登入後的雲端讀寫才會成功；部署前目前的拒絕所有規則會阻止存取。規則已作為嚴格驗證原型，正式上線前仍需在 Firebase Rules Emulator 驗證實際資料流程。
+Firestore Standard 資料庫建立於 Taiwan (`asia-east1`)。資料路徑為 `users/{uid}`、`users/{uid}/categories/{categoryId}`、`users/{uid}/expenses/{expenseId}`、`users/{uid}/movementSessions/{sessionId}`，路線點存於 `movementSessions/{sessionId}/points/{pointId}`。Google 登入後，前端直接讀寫 Firestore；Security Rules 以登入者 UID 限制資料路徑，並驗證每種文件的欄位與值。此架構不需要部署 Cloud Functions，可使用 Firebase Spark 方案。
+
+部署 Firestore 規則：`firebase deploy --only firestore:rules`。若尚未部署規則，Google 登入後的讀取可受現有規則限制，直接寫入可能會被拒絕；部署前請確認 `firestore.rules` 已通過 dry run。
 
 定位需 HTTPS 或 `localhost`，且由使用者允許瀏覽器定位權限。一般瀏覽器無法保證頁面在背景、裝置鎖屏或關閉後持續追蹤。Google Maps 服務依 Google Maps Platform 的方案與用量計費。Firestore 讀寫和資料保存量依 Firebase 方案及用量限制；目前 Firebase 專案為 Spark 免費方案。
 
-本機需部署 Firestore 規則時，可在 Firebase CLI 登入後執行 `firebase deploy --only firestore:rules,firestore:indexes`。互動頁面需透過 HTTP 開啟，不要以 `file://` 直接開啟 ES module。
+互動頁面需透過 HTTP 開啟，不要以 `file://` 直接開啟 ES module。
+

@@ -1,169 +1,197 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedInAs(uid) {
-      return request.auth != null && request.auth.uid == uid;
+    // Assumed data model:
+    // users/{uid}: displayName, email, photoURL, currency, locationAssistEnabled,
+    //   createdAt, updatedAt. Owner-only profile and preferences.
+    // users/{uid}/categories/{categoryId}: id, name, isDefault, isActive,
+    //   sortOrder, createdAt, updatedAt.
+    // users/{uid}/expenses/{expenseId}: id, amount, currency, occurredAt,
+    //   categoryId, merchantName, placeId, location, note, createdAt, updatedAt.
+    // users/{uid}/movementSessions/{sessionId}: id, activityType, status,
+    //   startedAt, endedAt, durationSeconds, distanceMeters, pointCount,
+    //   createdAt, updatedAt.
+    // users/{uid}/movementSessions/{sessionId}/points/{pointId}:
+    //   sequence, location {lat, lng}, recordedAt, accuracyMeters.
+    // Client writes are allowed only under the authenticated user's UID path;
+    // every document is schema-checked and all strings/maps have size limits.
+
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    function validUserProfile() {
-      return request.resource.data.keys().hasAll([
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function hasExactKeys(data, fields) {
+      return data is map
+        && data.keys().hasAll(fields)
+        && data.keys().hasOnly(fields);
+    }
+
+    function validId(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function validOptionalString(value, maxLength) {
+      return value == null || (value is string && value.size() <= maxLength);
+    }
+
+    function validProfile(data) {
+      return hasExactKeys(data, [
           'displayName', 'email', 'photoURL', 'currency',
           'locationAssistEnabled', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.keys().hasOnly([
-          'displayName', 'email', 'photoURL', 'currency',
-          'locationAssistEnabled', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() <= 120
-        && request.resource.data.email is string
-        && request.resource.data.email.size() <= 320
-        && request.resource.data.photoURL is string
-        && request.resource.data.photoURL.size() <= 2048
-        && request.resource.data.currency == 'TWD'
-        && request.resource.data.locationAssistEnabled is bool
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 320
+        && data.photoURL is string && data.photoURL.size() <= 2048
+        && data.currency == 'TWD'
+        && data.locationAssistEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
-    function validCategory(categoryId) {
-      return request.resource.data.keys().hasAll([
+    function validCategory(data, categoryId) {
+      return hasExactKeys(data, [
           'id', 'name', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'name', 'isDefault', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.id == categoryId
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 24
-        && request.resource.data.isDefault is bool
-        && request.resource.data.isActive is bool
-        && request.resource.data.sortOrder is int
-        && request.resource.data.sortOrder >= 0
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && validId(data.id) && data.id == categoryId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 24
+        && data.isDefault is bool
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
-    function validLocation(location) {
-      return location == null || (
-        location is map
-        && location.keys().hasAll(['lat', 'lng', 'label', 'address', 'confirmed', 'merchantName', 'placeId'])
-        && location.keys().hasOnly(['lat', 'lng', 'label', 'address', 'confirmed', 'merchantName', 'placeId'])
-        && (location.lat is int || location.lat is float)
-        && location.lat >= -90 && location.lat <= 90
-        && (location.lng is int || location.lng is float)
-        && location.lng >= -180 && location.lng <= 180
-        && location.label is string && location.label.size() <= 500
-        && location.address is string && location.address.size() <= 500
-        && location.confirmed == true
-        && (location.merchantName == null || (location.merchantName is string && location.merchantName.size() <= 200))
-        && (location.placeId == null || (location.placeId is string && location.placeId.size() <= 300))
+    function validLocation(data) {
+      return data == null || (
+        hasExactKeys(data, ['lat', 'lng', 'label', 'address', 'confirmed', 'merchantName', 'placeId'])
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.label is string && data.label.size() <= 500
+        && data.address is string && data.address.size() <= 500
+        && data.confirmed == true
+        && validOptionalString(data.merchantName, 200)
+        && validOptionalString(data.placeId, 300)
       );
     }
 
-    function validExpense(expenseId) {
-      return request.resource.data.keys().hasAll([
+    function validExpense(data, expenseId) {
+      return hasExactKeys(data, [
           'id', 'amount', 'currency', 'occurredAt', 'categoryId', 'merchantName',
           'placeId', 'location', 'note', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'amount', 'currency', 'occurredAt', 'categoryId', 'merchantName',
-          'placeId', 'location', 'note', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.id == expenseId
-        && request.resource.data.amount is int
-        && request.resource.data.amount > 0
-        && request.resource.data.amount <= 100000000
-        && request.resource.data.currency == 'TWD'
-        && request.resource.data.occurredAt is timestamp
-        && request.resource.data.categoryId is string
-        && request.resource.data.categoryId.size() > 0
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/categories/$(request.resource.data.categoryId))
-        && (request.resource.data.merchantName == null || (request.resource.data.merchantName is string && request.resource.data.merchantName.size() <= 200))
-        && (request.resource.data.placeId == null || (request.resource.data.placeId is string && request.resource.data.placeId.size() <= 300))
-        && validLocation(request.resource.data.location)
-        && request.resource.data.note is string
-        && request.resource.data.note.size() <= 500
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && validId(data.id) && data.id == expenseId
+        && data.amount is int && data.amount >= 1 && data.amount <= 100000000
+        && data.currency == 'TWD'
+        && data.occurredAt is timestamp
+        && validId(data.categoryId)
+        && validOptionalString(data.merchantName, 200)
+        && validOptionalString(data.placeId, 300)
+        && validLocation(data.location)
+        && data.note is string && data.note.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
-    function validMovementSession(sessionId) {
-      return request.resource.data.keys().hasAll([
+    function validMovementSession(data, sessionId) {
+      return hasExactKeys(data, [
           'id', 'activityType', 'status', 'startedAt', 'endedAt', 'durationSeconds',
           'distanceMeters', 'pointCount', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.keys().hasOnly([
-          'id', 'activityType', 'status', 'startedAt', 'endedAt', 'durationSeconds',
-          'distanceMeters', 'pointCount', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.id == sessionId
-        && request.resource.data.activityType in ['commute', 'personal']
-        && request.resource.data.status == 'completed'
-        && request.resource.data.startedAt is timestamp
-        && request.resource.data.endedAt is timestamp
-        && request.resource.data.durationSeconds is int
-        && request.resource.data.durationSeconds >= 0
-        && (request.resource.data.distanceMeters is int || request.resource.data.distanceMeters is float)
-        && request.resource.data.distanceMeters >= 0
-        && request.resource.data.pointCount is int
-        && request.resource.data.pointCount >= 0
-        && request.resource.data.pointCount <= 10000
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && validId(data.id) && data.id == sessionId
+        && data.activityType in ['commute', 'personal']
+        && data.status == 'completed'
+        && data.startedAt is timestamp
+        && data.endedAt is timestamp
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 31536000
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 100000000
+        && data.pointCount is int && data.pointCount >= 2 && data.pointCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
-    function validMovementPoint() {
-      let location = request.resource.data.location;
-      return request.resource.data.keys().hasAll(['sequence', 'location', 'recordedAt', 'accuracyMeters'])
-        && request.resource.data.keys().hasOnly(['sequence', 'location', 'recordedAt', 'accuracyMeters'])
-        && request.resource.data.sequence is int
-        && request.resource.data.sequence >= 0
-        && location is map
-        && location.keys().hasAll(['lat', 'lng'])
-        && location.keys().hasOnly(['lat', 'lng'])
-        && (location.lat is int || location.lat is float)
-        && location.lat >= -90 && location.lat <= 90
-        && (location.lng is int || location.lng is float)
-        && location.lng >= -180 && location.lng <= 180
-        && request.resource.data.recordedAt is timestamp
-        && (request.resource.data.accuracyMeters is int || request.resource.data.accuracyMeters is float)
-        && request.resource.data.accuracyMeters >= 0
-        && request.resource.data.accuracyMeters <= 10000;
+    function validPoint(data) {
+      return hasExactKeys(data, ['sequence', 'location', 'recordedAt', 'accuracyMeters'])
+        && data.sequence is int && data.sequence >= 0 && data.sequence < 5000
+        && hasExactKeys(data.location, ['lat', 'lng'])
+        && data.location.lat is number && data.location.lat >= -90 && data.location.lat <= 90
+        && data.location.lng is number && data.location.lng >= -180 && data.location.lng <= 180
+        && data.recordedAt is timestamp
+        && data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 10000;
     }
 
     match /users/{uid} {
-      allow read: if signedInAs(uid);
-      allow create, update: if signedInAs(uid) && validUserProfile();
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt <= request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
 
       match /categories/{categoryId} {
-        allow read: if signedInAs(uid);
-        allow create, update: if signedInAs(uid) && validCategory(categoryId);
-        allow delete: if signedInAs(uid);
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && validCategory(request.resource.data, categoryId)
+          && request.resource.data.createdAt <= request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(uid)
+          && validCategory(request.resource.data, categoryId)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.isDefault == resource.data.isDefault
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(uid);
       }
 
       match /expenses/{expenseId} {
-        allow read: if signedInAs(uid);
-        allow create, update: if signedInAs(uid) && validExpense(expenseId);
-        allow delete: if signedInAs(uid);
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && validExpense(request.resource.data, expenseId)
+          && request.resource.data.createdAt <= request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(uid)
+          && validExpense(request.resource.data, expenseId)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(uid);
       }
 
       match /movementSessions/{sessionId} {
-        allow read: if signedInAs(uid);
-        allow create, update: if signedInAs(uid) && validMovementSession(sessionId);
-        allow delete: if signedInAs(uid);
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && validMovementSession(request.resource.data, sessionId)
+          && request.resource.data.createdAt <= request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(uid)
+          && validMovementSession(request.resource.data, sessionId)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(uid);
 
         match /points/{pointId} {
-          allow read: if signedInAs(uid);
-          allow create, update: if signedInAs(uid)
+          allow read: if isOwner(uid);
+          allow create: if isOwner(uid)
             && exists(/databases/$(database)/documents/users/$(uid)/movementSessions/$(sessionId))
-            && validMovementPoint();
-          allow delete: if signedInAs(uid)
-            && exists(/databases/$(database)/documents/users/$(uid)/movementSessions/$(sessionId));
+            && validPoint(request.resource.data);
+          allow update: if isOwner(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/movementSessions/$(sessionId))
+            && validPoint(request.resource.data)
+            && request.resource.data.sequence == resource.data.sequence;
+          allow delete: if isOwner(uid);
         }
       }
     }
+
+    // Any collection not listed above remains inaccessible.
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }
+

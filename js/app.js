@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 20717)
+Total output lines: 960
+
 import {
   CATEGORY_COLORS, calculateTrack, dateStartTaipei, displayKm, expenseMetrics, haversineMeters,
   formatDateTime, inBounds, money, pad2, parseTaipeiInput, periodBounds,
@@ -315,12 +318,7 @@ function settingsView() {
   const user = state.user;
   const googleUser = user.authProvider === "google";
   return `<section>${heading("PREFERENCES", "設定與分類管理", "管理記帳偏好與個人分類。分類停用後，過去的紀錄仍會保留。", `<button class="button button-outline" data-action="signOut">登出</button>`)}
-    <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>帳號資訊</h2></div></div><div class="profile-card"><span class="avatar avatar-large">${esc(initials(user.name))}</span><span><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span></div><div class="setting-line"><span><strong>資料來源</strong><small>${googleUser ? "此瀏覽器的本機帳本" : "目前帳號的本機示範資料"}</small></span><span class="demo-badge"><i></i> ${googleUser ? "Google" : "模擬"}</span></div><div class="setting-line"><span><strong>幣別</strong><small>新台幣（TWD）</small></span><strong>NT$</strong></div></section>
-      <section class="panel settings-location"><div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h2>定位輔助</h2></div><span class="setting-gear">⌖</span></div><p>新增消費時，你可以按下按鈕取得目前位置並搜尋附近 Google Places 商家。關閉後仍可手動搜尋或略過地點。</p><label class="switch-row"><span><strong>啟用定位輔助</strong><small>只在你點選尋找附近商家後啟動</small></span><input type="checkbox" data-filter="locationAssist" ${state.data.profile.locationAssistEnabled ? "checked" : ""}><span class="switch-ui" aria-hidden="true"></span></label><div class="privacy-foot">頁面載入與閒置時不會啟用定位。</div></section></div>
-    <section class="panel category-manager"><div class="panel-heading"><div><span class="eyebrow">CATEGORIES</span><h2>個人分類</h2><p>可建立、重新命名或封存分類；被消費紀錄使用的分類會保留歷史關聯。</p></div><button class="button button-primary" data-action="newCategory">＋ 新增分類</button></div>
-      <div class="category-manager-list">${[...state.data.categories].sort((a, b) => a.sortOrder - b.sortOrder).map((category) => { const used = state.data.expenses.some((expense) => expense.categoryId === category.id); return `<div class="category-manager-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-manager-name"><strong>${esc(category.name)}</strong><small>${category.isDefault ? "預設分類" : "自訂分類"}${used ? " · 有歷史紀錄" : ""}</small></span><span class="category-state ${category.isActive ? "active" : "archived"}">${category.isActive ? "使用中" : "已封存"}</span><button class="row-edit-button" data-action="editCategory" data-id="${esc(category.id)}">重新命名</button>${category.isActive ? `<button class="row-edit-button" data-action="archiveCategory" data-id="${esc(category.id)}">封存</button>` : used ? `<span class="muted">保留歷史</span>` : `<button class="row-edit-button danger-link" data-action="askDeleteCategory" data-id="${esc(category.id)}">刪除</button>`}</div>`; }).join("")}</div>
-    </section>
-    <p class="method-note"><span>ⓘ</span> ${googleUser ? "Google 登入已啟用；帳本資料仍存於此瀏覽器，尚未同步至雲端。" : "示範帳號資料儲存在此瀏覽器，不會連接 Google 登入。"} Google Maps 需設定受 HTTP referrer 限制的 Maps API 金鑰。</p>
+    <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>帳號資訊</h2></div></…717 tokens truncated…oogle 登入已啟用；帳本資料仍存於此瀏覽器，尚未同步至雲端。" : "示範帳號資料儲存在此瀏覽器，不會連接 Google 登入。"} Google Maps 需設定受 HTTP referrer 限制的 Maps API 金鑰。</p>
   </section>`;
 }
 
@@ -556,7 +554,7 @@ async function syncFirebaseUser(firebaseUser) {
     authProvider: "google",
   };
   try {
-    state.dataService = await import("./firebase-data.js?v=20261211b").then((module) => module.firebaseDataService);
+    state.dataService = await import("./firebase-data.js?v=20261211d").then((module) => module.firebaseDataService);
     await reloadData();
     state.view = "dashboard"; state.period = "month"; state.modal = null;
     render({ restoreFocus: false });
@@ -957,3 +955,4 @@ async function boot() {
   }
 }
 boot();
+

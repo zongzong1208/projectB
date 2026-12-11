@@ -6,92 +6,155 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  serverTimestamp,
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 import { DEFAULT_CATEGORIES } from "./domain.js?v=20261211b";
 
 const db = getFirestore(app);
 const nowIso = () => new Date().toISOString();
-const isoToTimestamp = (value) => Timestamp.fromDate(new Date(value || nowIso()));
 const timestampToIso = (value) => value?.toDate ? value.toDate().toISOString() : value;
+const toTimestamp = (value, label) => {
+  if (value instanceof Timestamp) return value;
+  const date = new Date(value);
+  if (typeof value !== "string" || !Number.isFinite(date.getTime())) throw new Error(`${label} 日期格式不正確。`);
+  return Timestamp.fromDate(date);
+};
 const defaultCategories = () => DEFAULT_CATEGORIES.map((name, index) => ({
   id: `cat-${index + 1}`, name, isDefault: true, isActive: true, sortOrder: index,
   createdAt: nowIso(), updatedAt: nowIso(),
 }));
-const emptyState = (identity = {}) => ({
-  profile: { displayName: identity.displayName || "我的帳本", currency: "TWD", locationAssistEnabled: true },
-  categories: defaultCategories(), expenses: [], movementSessions: [],
-});
 const userRef = (uid) => doc(db, "users", uid);
 const userCollection = (uid, name) => collection(db, "users", uid, name);
-const documentRef = (uid, name, id) => doc(db, "users", uid, ...name.split("/"), id);
 const snapshotRows = (snapshot) => snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-const requiredDate = (value) => isoToTimestamp(value);
-const nullableDate = (value) => value ? isoToTimestamp(value) : null;
 const fromDateFields = (row, fields) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
   key, fields.includes(key) ? timestampToIso(value) : value,
 ]));
-const commitOperations = async (operations, batchSize = 15) => {
-  for (let start = 0; start < operations.length; start += batchSize) {
+const pointDocumentId = (sequence) => `point-${String(sequence).padStart(6, "0")}`;
+
+function categoryToDocument(category) {
+  return {
+    id: category.id,
+    name: String(category.name).trim(),
+    isDefault: Boolean(category.isDefault),
+    isActive: Boolean(category.isActive),
+    sortOrder: Number(category.sortOrder) || 0,
+    createdAt: toTimestamp(category.createdAt || nowIso(), "分類建立時間"),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function expenseToDocument(expense) {
+  return {
+    id: expense.id,
+    amount: Number(expense.amount),
+    currency: "TWD",
+    occurredAt: toTimestamp(expense.occurredAt, "消費時間"),
+    categoryId: expense.categoryId,
+    merchantName: expense.merchantName || null,
+    placeId: expense.placeId || null,
+    location: expense.location ? {
+      lat: Number(expense.location.lat),
+      lng: Number(expense.location.lng),
+      label: String(expense.location.label || expense.location.address || ""),
+      address: String(expense.location.address || expense.location.label || ""),
+      confirmed: expense.location.confirmed === true,
+      merchantName: expense.location.merchantName || null,
+      placeId: expense.location.placeId || null,
+    } : null,
+    note: String(expense.note || ""),
+    createdAt: toTimestamp(expense.createdAt || nowIso(), "紀錄建立時間"),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function sessionToDocuments(session) {
+  const points = (session.points || []).map((point) => ({
+    sequence: Number(point.sequence),
+    location: { lat: Number(point.location.lat), lng: Number(point.location.lng) },
+    recordedAt: toTimestamp(point.recordedAt, "定位時間"),
+    accuracyMeters: Number(point.accuracyMeters),
+  }));
+  return {
+    summary: {
+      id: session.id,
+      activityType: session.activityType,
+      status: session.status,
+      startedAt: toTimestamp(session.startedAt, "開始時間"),
+      endedAt: toTimestamp(session.endedAt, "結束時間"),
+      durationSeconds: Number(session.durationSeconds) || 0,
+      distanceMeters: Number(session.distanceMeters) || 0,
+      pointCount: points.length,
+      createdAt: toTimestamp(session.createdAt || session.startedAt, "路線建立時間"),
+      updatedAt: serverTimestamp(),
+    },
+    points,
+  };
+}
+
+async function commitOperations(operations) {
+  for (let offset = 0; offset < operations.length; offset += 450) {
     const batch = writeBatch(db);
-    for (const operation of operations.slice(start, start + batchSize)) {
-      if (operation.kind === "delete") batch.delete(operation.ref);
+    for (const operation of operations.slice(offset, offset + 450)) {
+      if (operation.type === "delete") batch.delete(operation.ref);
       else batch.set(operation.ref, operation.data);
     }
     await batch.commit();
   }
-};
+}
 
-function categoryToFirestore(category) {
-  return {
-    id: category.id, name: category.name, isDefault: Boolean(category.isDefault),
-    isActive: Boolean(category.isActive), sortOrder: Number(category.sortOrder) || 0,
-    createdAt: requiredDate(category.createdAt), updatedAt: requiredDate(category.updatedAt),
-  };
+async function deleteRoutePoints(uid, sessionId, keepIds = new Set()) {
+  const pointsRef = collection(db, "users", uid, "movementSessions", sessionId, "points");
+  const snapshot = await getDocs(pointsRef);
+  await commitOperations(snapshot.docs
+    .filter((item) => !keepIds.has(item.id))
+    .map((item) => ({ type: "delete", ref: item.ref })));
 }
-function expenseToFirestore(expense) {
-  return {
-    id: expense.id, amount: Number(expense.amount), currency: "TWD",
-    occurredAt: requiredDate(expense.occurredAt), categoryId: expense.categoryId,
-    merchantName: expense.merchantName || null, placeId: expense.placeId || null,
-    location: expense.location ? {
-      lat: Number(expense.location.lat), lng: Number(expense.location.lng),
-      label: String(expense.location.label || expense.location.address || ""),
-      address: String(expense.location.address || expense.location.label || ""),
-      confirmed: Boolean(expense.location.confirmed),
-      merchantName: expense.location.merchantName || null,
-      placeId: expense.location.placeId || null,
-    } : null,
-    note: String(expense.note || ""), createdAt: requiredDate(expense.createdAt),
-    updatedAt: requiredDate(expense.updatedAt),
-  };
+
+function validateClientState(state, oldExpenseById, oldCategories) {
+  const idPattern = /^[A-Za-z0-9_-]{1,128}$/;
+  const categoryIds = new Set();
+  const names = new Set();
+  for (const category of state.categories) {
+    if (!idPattern.test(category.id)) throw new Error("分類 ID 格式不正確。");
+    if (categoryIds.has(category.id)) throw new Error("分類 ID 重複。");
+    categoryIds.add(category.id);
+    const normalizedName = String(category.name).trim().toLocaleLowerCase("zh-TW");
+    if (!normalizedName || normalizedName.length > 24 || names.has(normalizedName)) throw new Error("分類名稱空白、過長或重複。");
+    names.add(normalizedName);
+  }
+  const categoryById = new Map(state.categories.map((item) => [item.id, item]));
+  for (const expense of state.expenses) {
+    if (!idPattern.test(expense.id)) throw new Error("消費紀錄 ID 格式不正確。");
+    const category = categoryById.get(expense.categoryId);
+    if (!category) throw new Error("消費紀錄所屬分類不存在。");
+    const previous = oldExpenseById.get(expense.id);
+    if (!category.isActive && (!previous || previous.categoryId !== expense.categoryId)) {
+      throw new Error("新增或移動消費紀錄時，請選擇啟用中的分類。");
+    }
+  }
+  const removedCategoryIds = new Set(oldCategories.filter((item) => !categoryById.has(item.id)).map((item) => item.id));
+  if (state.expenses.some((expense) => removedCategoryIds.has(expense.categoryId))) {
+    throw new Error("分類仍有消費紀錄，請先移動或刪除相關紀錄。");
+  }
+  for (const session of state.movementSessions) {
+    if (!idPattern.test(session.id) || session.status !== "completed" || !session.endedAt) {
+      throw new Error("只可儲存已完成且具有結束時間的移動路線。");
+    }
+    if (!Array.isArray(session.points) || session.points.length < 2 || session.points.length > 5000) {
+      throw new Error("路線點數量不正確。");
+    }
+  }
 }
-function sessionToFirestore(session) {
-  return {
-    id: session.id, activityType: session.activityType, status: session.status,
-    startedAt: requiredDate(session.startedAt), endedAt: nullableDate(session.endedAt),
-    durationSeconds: Number(session.durationSeconds) || 0,
-    distanceMeters: Number(session.distanceMeters) || 0,
-    pointCount: Array.isArray(session.points) ? session.points.length : 0,
-    createdAt: requiredDate(session.createdAt), updatedAt: requiredDate(session.updatedAt),
-  };
-}
-function pointToFirestore(point) {
-  return {
-    sequence: Number(point.sequence),
-    location: { lat: Number(point.location.lat), lng: Number(point.location.lng) },
-    recordedAt: requiredDate(point.recordedAt),
-    accuracyMeters: Number(point.accuracyMeters),
-  };
-}
-const pointId = (point) => `point-${String(point.sequence).padStart(6, "0")}`;
 
 export const firebaseDataService = {
   async load(uid, identity = {}, legacyState = null) {
     if (!uid) throw new Error("請先登入帳號。");
     const [profileSnapshot, categorySnapshot, expenseSnapshot, sessionSnapshot] = await Promise.all([
-      getDoc(userRef(uid)), getDocs(userCollection(uid, "categories")),
-      getDocs(userCollection(uid, "expenses")), getDocs(userCollection(uid, "movementSessions")),
+      getDoc(userRef(uid)),
+      getDocs(userCollection(uid, "categories")),
+      getDocs(userCollection(uid, "expenses")),
+      getDocs(userCollection(uid, "movementSessions")),
     ]);
 
     const profileData = profileSnapshot.exists() ? profileSnapshot.data() : null;
@@ -127,7 +190,10 @@ export const firebaseDataService = {
         currency: profileData?.currency || "TWD",
         locationAssistEnabled: profileData?.locationAssistEnabled !== false,
         createdAt: profileData?.createdAt ? timestampToIso(profileData.createdAt) : nowIso(),
-      }, categories, expenses, movementSessions,
+      },
+      categories,
+      expenses,
+      movementSessions,
     };
     if (!profileData || !remoteCategories.length) await this.save(uid, state, identity);
     return state;
@@ -144,53 +210,72 @@ export const firebaseDataService = {
     const newCategoryById = new Map(state.categories.map((item) => [item.id, item]));
     const newExpenseById = new Map(state.expenses.map((item) => [item.id, item]));
     const newSessionById = new Map(state.movementSessions.map((item) => [item.id, item]));
+    validateClientState(state, oldExpenseById, oldCategories);
+
     const profile = {
       displayName: String(identity.displayName || state.profile.displayName || "我的帳本").slice(0, 120),
       email: String(identity.email || "").slice(0, 320),
       photoURL: String(identity.photoURL || "").slice(0, 2048),
-      currency: "TWD", locationAssistEnabled: state.profile.locationAssistEnabled !== false,
-      createdAt: isoToTimestamp(state.profile.createdAt || nowIso()), updatedAt: Timestamp.now(),
+      currency: "TWD",
+      locationAssistEnabled: state.profile.locationAssistEnabled !== false,
+      createdAt: toTimestamp(state.profile.createdAt || nowIso(), "帳號建立時間"),
+      updatedAt: serverTimestamp(),
     };
-    const parentOperations = [{ kind: "set", ref: userRef(uid), data: profile }];
+
+    const categoryOperations = [{ type: "set", ref: userRef(uid), data: profile }];
     for (const category of state.categories) {
       const old = oldCategoryById.get(category.id);
-      if (!old || JSON.stringify(old) !== JSON.stringify(category)) parentOperations.push({ kind: "set", ref: documentRef(uid, "categories", category.id), data: categoryToFirestore(category) });
+      if (!old || JSON.stringify(old) !== JSON.stringify(category)) {
+        categoryOperations.push({ type: "set", ref: doc(userCollection(uid, "categories"), category.id), data: categoryToDocument(category) });
+      }
     }
+    await commitOperations(categoryOperations);
+
+    const expenseOperations = [];
     for (const expense of state.expenses) {
       const old = oldExpenseById.get(expense.id);
-      if (!old || JSON.stringify(old) !== JSON.stringify(expense)) parentOperations.push({ kind: "set", ref: documentRef(uid, "expenses", expense.id), data: expenseToFirestore(expense) });
+      if (!old || JSON.stringify(old) !== JSON.stringify(expense)) {
+        expenseOperations.push({ type: "set", ref: doc(userCollection(uid, "expenses"), expense.id), data: expenseToDocument(expense) });
+      }
     }
+    await commitOperations(expenseOperations);
+
     for (const session of state.movementSessions) {
       const old = oldSessionById.get(session.id);
-      if (!old || JSON.stringify(old) !== JSON.stringify(session)) parentOperations.push({ kind: "set", ref: documentRef(uid, "movementSessions", session.id), data: sessionToFirestore(session) });
+      if (old && JSON.stringify(old) === JSON.stringify(session)) continue;
+      const routeRef = doc(userCollection(uid, "movementSessions"), session.id);
+      const { summary, points } = sessionToDocuments(session);
+      await commitOperations([{ type: "set", ref: routeRef, data: summary }]);
+      const pointsRef = collection(routeRef, "points");
+      const pointOperations = points.map((point) => ({
+        type: "set",
+        ref: doc(pointsRef, pointDocumentId(point.sequence)),
+        data: point,
+      }));
+      const keepIds = new Set(points.map((point) => pointDocumentId(point.sequence)));
+      const existingPoints = await getDocs(pointsRef);
+      pointOperations.push(...existingPoints.docs
+        .filter((item) => !keepIds.has(item.id))
+        .map((item) => ({ type: "delete", ref: item.ref })));
+      await commitOperations(pointOperations);
     }
-    await commitOperations(parentOperations);
 
-    // Save or remove route points before deleting their parent summaries.
-    const pointOperations = [];
-    for (const session of state.movementSessions) {
-      const oldSession = oldSessionById.get(session.id);
-      const oldPoints = new Map((oldSession?.points || []).map((point) => [pointId(point), point]));
-      const points = Array.isArray(session.points) ? session.points : [];
-      const wanted = new Set(points.map(pointId));
-      for (const point of points) {
-        const old = oldPoints.get(pointId(point));
-        if (!old || JSON.stringify(old) !== JSON.stringify(point)) pointOperations.push({ kind: "set", ref: documentRef(uid, `movementSessions/${session.id}/points`, pointId(point)), data: pointToFirestore(point) });
-      }
-      for (const [oldId] of oldPoints) if (!wanted.has(oldId)) pointOperations.push({ kind: "delete", ref: documentRef(uid, `movementSessions/${session.id}/points`, oldId) });
-    }
-    for (const session of oldSessions) {
-      if (!newSessionById.has(session.id)) {
-        for (const point of session.points || []) pointOperations.push({ kind: "delete", ref: documentRef(uid, `movementSessions/${session.id}/points`, pointId(point)) });
-      }
-    }
-    await commitOperations(pointOperations, 15);
+    const deletedExpenseOperations = oldExpenses
+      .filter((item) => !newExpenseById.has(item.id))
+      .map((item) => ({ type: "delete", ref: doc(userCollection(uid, "expenses"), item.id) }));
+    await commitOperations(deletedExpenseOperations);
 
-    const cleanupOperations = [];
-    for (const item of oldCategories) if (!newCategoryById.has(item.id)) cleanupOperations.push({ kind: "delete", ref: documentRef(uid, "categories", item.id) });
-    for (const item of oldExpenses) if (!newExpenseById.has(item.id)) cleanupOperations.push({ kind: "delete", ref: documentRef(uid, "expenses", item.id) });
-    for (const item of oldSessions) if (!newSessionById.has(item.id)) cleanupOperations.push({ kind: "delete", ref: documentRef(uid, "movementSessions", item.id) });
-    await commitOperations(cleanupOperations);
+    for (const session of oldSessions.filter((item) => !newSessionById.has(item.id))) {
+      const routeRef = doc(userCollection(uid, "movementSessions"), session.id);
+      await deleteRoutePoints(uid, session.id);
+      await commitOperations([{ type: "delete", ref: routeRef }]);
+    }
+
+    const deletedCategoryOperations = oldCategories
+      .filter((item) => !newCategoryById.has(item.id))
+      .map((item) => ({ type: "delete", ref: doc(userCollection(uid, "categories"), item.id) }));
+    await commitOperations(deletedCategoryOperations);
     return true;
   },
 };
+
