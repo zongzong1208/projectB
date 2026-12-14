@@ -244,7 +244,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .map-popup-link { display: inline-block; margin-top: 4px; color: #19765a; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .external-map-link { width: fit-content; margin: 7px 0 10px; text-decoration: none; }
 .selected-place-map-link { flex: 1 0 100%; margin-left: 38px; color: #19765a; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
-.map-service-note { position: absolute; inset: 0; display: grid; place-items: center; padding: 22px; color: #697a6d; background: linear-gradient(145deg, #edf2e9, #e2ebe2); text-align: center; font-size: 14px; line-height: 1.7; }
+.map-service-note { position: absolute; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 22px; color: #697a6d; background: linear-gradient(145deg, #edf2e9, #e2ebe2); text-align: center; font-size: 14px; line-height: 1.7; }
 .map-service-note[hidden] { display: none; }
 .map-svg { display: block; width: 100%; height: 100%; min-height: 310px; }
 .map-marker { cursor: pointer; transform-box: fill-box; transform-origin: center; transition: transform .15s; }
@@ -789,4 +789,3 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-
