@@ -52,7 +52,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .nav-live { width: 7px; height: 7px; margin-left: auto; border-radius: 100%; background: #d87959; box-shadow: 0 0 0 3px #d8795925; }
 .sidebar-new { display: flex; min-height: 45px; align-items: center; gap: 10px; margin: 28px 3px 0; padding: 0 12px; border: 1px solid #d4e5d7; border-radius: 10px; color: var(--green-dark); background: #f2f7f0; font-size: 14.3px; font-weight: 600; text-align: left; }
 .sidebar-new > span:first-child { font-size: 26px; }
-.sidebar-new kbd { margin-left: auto; padding: 2px 5px; border: 1px solid #e1e9e0; border-radius: 5px; color: #99a49a; background: #fff; font: 16.2px 'DM Sans', sans-serif; }
+.sidebar-new kbd { margin-left: auto; padding: 2px 5px; border: 1px solid #e1e9e0; border-radius: 5px; color: #99a49a; background: #fff; font: inherit; }
 .sidebar-bottom { margin-top: auto; }
 .side-note { position: relative; min-height: 112px; margin: 0 3px 16px; padding: 20px 14px 14px 17px; overflow: hidden; border: 1px solid #e9ece2; border-radius: 12px; background: #f5f6ee; }
 .side-note p { position: relative; z-index: 1; margin: 19px 0 0; color: #66756a; font-size: 16.2px; line-height: 1.8; }
@@ -822,3 +822,4 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
