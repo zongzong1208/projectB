@@ -1,38 +1,23 @@
-import { GOOGLE_MAPS_API_KEY } from "./maps-config.js?v=20261211b";
+let publicRequestQueue = Promise.resolve();
+let lastPublicRequestAt = 0;
+let leafletReady;
 
-let mapsReady;
-
-export function hasGoogleMapsKey() {
-  return Boolean(GOOGLE_MAPS_API_KEY.trim());
-}
-
-export async function loadGoogleMaps() {
-  if (!hasGoogleMapsKey()) throw new Error("尚未設定 Google Maps API 金鑰。");
-  if (!mapsReady) {
-    mapsReady = new Promise((resolve, reject) => {
-      if (window.google?.maps?.importLibrary) {
-        resolve(window.google.maps);
-        return;
-      }
-      const callbackName = "__lifeLedgerGoogleMapsReady";
-      window[callbackName] = () => resolve(window.google.maps);
+export function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletReady) {
+    leafletReady = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY.trim())}&v=weekly&libraries=places&loading=async&callback=${callbackName}`;
+      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
       script.async = true;
-      script.onerror = () => reject(new Error("Google Maps 載入失敗，請確認 API 金鑰、API 啟用狀態與網域限制。"));
+      script.onload = () => window.L ? resolve(window.L) : reject(new Error("Leaflet 地圖程式載入失敗。"));
+      script.onerror = () => reject(new Error("Leaflet 地圖程式載入失敗，請檢查網路連線。"));
       document.head.append(script);
     }).catch((error) => {
-      mapsReady = null;
+      leafletReady = null;
       throw error;
     });
   }
-  const maps = await mapsReady;
-  const [mapLibrary, markerLibrary, placesLibrary] = await Promise.all([
-    maps.importLibrary("maps"),
-    maps.importLibrary("marker"),
-    maps.importLibrary("places"),
-  ]);
-  return { ...mapLibrary, ...markerLibrary, ...placesLibrary, maps };
+  return leafletReady;
 }
 
 export function getCurrentPosition(options = {}) {
@@ -54,7 +39,7 @@ export function getCurrentPosition(options = {}) {
 
 export function watchCurrentPosition(onPosition, onError) {
   if (!navigator.geolocation) throw new Error("這個瀏覽器不支援定位功能。");
-  if (!window.isSecureContext) throw new Error("定位功能需要 HTTPS；本機開發請使用 localhost。");
+  if (!window.isSecureContext) throw new Error("定位功能需要 HTTPS；本機開發請使用 localhost。" );
   return navigator.geolocation.watchPosition(
     ({ coords, timestamp }) => onPosition({
       lat: coords.latitude,
@@ -74,52 +59,130 @@ function geolocationError(error) {
   return new Error(error?.message || "無法取得目前位置。");
 }
 
-export async function findNearbyPlaces(center, radius = 1400) {
-  const { Place, SearchNearbyRankPreference } = await loadGoogleMaps();
-  const { places = [] } = await Place.searchNearby({
-    fields: ["id", "displayName", "formattedAddress", "location", "primaryType", "types"],
-    locationRestriction: { center: { lat: center.lat, lng: center.lng }, radius },
-    maxResultCount: 12,
-    rankPreference: SearchNearbyRankPreference.DISTANCE,
+function schedulePublicRequest(request) {
+  const nextRequest = publicRequestQueue.then(async () => {
+    const delay = Math.max(0, 1100 - (Date.now() - lastPublicRequestAt));
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    lastPublicRequestAt = Date.now();
+    return request();
   });
-  return places.map(normalizePlace).filter(Boolean);
+  publicRequestQueue = nextRequest.catch(() => {});
+  return nextRequest;
+}
+
+async function fetchJson(url, options) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { Accept: "application/json", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.6", ...options?.headers },
+  });
+  if (!response.ok) {
+    if (response.status === 429) throw new Error("地圖搜尋目前較忙，請稍後再試。公共 OpenStreetMap 搜尋服務有使用頻率限制。");
+    throw new Error(`地點搜尋失敗（HTTP ${response.status}）。請稍後重試或直接在地圖選點。`);
+  }
+  return response.json();
+}
+
+export async function findNearbyPlaces(center, radius = 1400) {
+  const lat = Number(center?.lat);
+  const lng = Number(center?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("目前位置座標無效。");
+  const safeRadius = Math.max(100, Math.min(Number(radius) || 1400, 3000));
+  const query = `[out:json][timeout:15];(nwr["name"]["amenity"](around:${safeRadius},${lat},${lng});nwr["name"]["shop"](around:${safeRadius},${lat},${lng}););out center 24;`;
+  const body = `data=${encodeURIComponent(query)}`;
+  const result = await schedulePublicRequest(() => fetchJson("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+    body,
+  }));
+  return (result.elements || [])
+    .map((element) => normalizeOverpassPlace(element, { lat, lng }))
+    .filter(Boolean)
+    .slice(0, 12);
 }
 
 export async function searchPlaces(query, biasCenter) {
-  const { Place } = await loadGoogleMaps();
-  const request = {
-    textQuery: query,
-    fields: ["id", "displayName", "formattedAddress", "location", "primaryType", "types"],
-    maxResultCount: 8,
-    language: "zh-TW",
-  };
-  if (biasCenter) request.locationBias = { center: { lat: biasCenter.lat, lng: biasCenter.lng }, radius: 30000 };
-  const { places = [] } = await Place.searchByText(request);
-  return places.map(normalizePlace).filter(Boolean);
+  const text = String(query || "").trim();
+  if (!text) return [];
+  const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "8", addressdetails: "1" });
+  if (biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)) {
+    const latPad = 0.3;
+    const lngPad = 0.35;
+    params.set("viewbox", `${biasCenter.lng - lngPad},${biasCenter.lat + latPad},${biasCenter.lng + lngPad},${biasCenter.lat - latPad}`);
+  }
+  const result = await schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/search?${params}`));
+  return (Array.isArray(result) ? result : []).map(normalizeNominatimPlace).filter(Boolean);
 }
 
-function normalizePlace(place) {
-  const location = place.location;
-  const lat = typeof location?.lat === "function" ? location.lat() : location?.lat;
-  const lng = typeof location?.lng === "function" ? location.lng() : location?.lng;
+export function reverseGeocode(location) {
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return Promise.resolve(null);
+  const params = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1" });
+  return schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/reverse?${params}`))
+    .then((result) => result?.display_name ? {
+      label: result.name || result.display_name.split(",")[0],
+      address: result.display_name,
+    } : null);
+}
+
+export function googleMapsSearchUrl(location) {
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "https://www.google.com/maps";
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+}
+
+function normalizeNominatimPlace(place) {
+  const lat = Number(place.lat);
+  const lng = Number(place.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const type = place.primaryType || place.types?.[0] || "";
+  const address = place.display_name || "";
+  const merchantName = place.name || address.split(",")[0] || "OpenStreetMap 地點";
+  const type = `${place.category || ""} ${place.type || ""}`;
   return {
-    placeId: place.id || null,
-    merchantName: place.displayName || place.formattedAddress || "Google 地圖地點",
-    address: place.formattedAddress || "",
-    categoryName: categoryFromPlaceType(type),
+    placeId: place.osm_id ? `osm-${place.osm_type || "item"}-${place.osm_id}` : null,
+    merchantName,
+    address,
+    categoryName: categoryFromOsmType(type),
     lat,
     lng,
   };
 }
 
-function categoryFromPlaceType(type) {
-  if (/restaurant|cafe|bakery|meal|food|bar|coffee|tea/i.test(type)) return "餐飲";
-  if (/transit|station|bus|taxi|parking|gas_station/i.test(type)) return "交通";
-  if (/store|shop|market|supermarket|clothing|shopping/i.test(type)) return "購物";
-  if (/hospital|pharmacy|doctor|dentist|clinic/i.test(type)) return "醫療";
-  if (/school|university|library/i.test(type)) return "教育";
-  if (/movie|museum|park|tourist|entertainment|theater/i.test(type)) return "娛樂";
+function normalizeOverpassPlace(element, center) {
+  const tags = element.tags || {};
+  const lat = Number(element.lat ?? element.center?.lat);
+  const lng = Number(element.lon ?? element.center?.lon);
+  if (!tags.name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const addressParts = [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean);
+  const address = addressParts.join(" ") || `距離目前位置約 ${Math.round(distanceMeters(center, { lat, lng }))} 公尺`;
+  const type = `${tags.amenity || ""} ${tags.shop || ""} ${tags.leisure || ""} ${tags.tourism || ""}`;
+  return {
+    placeId: `osm-${element.type}-${element.id}`,
+    merchantName: tags.name,
+    address,
+    categoryName: categoryFromOsmType(type),
+    lat,
+    lng,
+  };
+}
+
+function distanceMeters(a, b) {
+  const radians = (value) => value * Math.PI / 180;
+  const dLat = radians(b.lat - a.lat);
+  const dLng = radians(b.lng - a.lng);
+  const value = Math.sin(dLat / 2) ** 2
+    + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+function categoryFromOsmType(type) {
+  if (/restaurant|cafe|bakery|fast_food|food|bar|pub|coffee|tea|food_court|ice_cream/i.test(type)) return "餐飲";
+  if (/bus_station|ferry_terminal|taxi|parking|fuel|charging_station|bicycle_rental/i.test(type)) return "交通";
+  if (/supermarket|convenience|department_store|clothes|shop|marketplace|mall|retail/i.test(type)) return "購物";
+  if (/hospital|pharmacy|doctors|dentist|clinic/i.test(type)) return "醫療";
+  if (/school|university|college|library/i.test(type)) return "教育";
+  if (/cinema|museum|park|theatre|arts_centre|attraction|hotel|guest_house/i.test(type)) return "娛樂";
   return "其他";
 }
+

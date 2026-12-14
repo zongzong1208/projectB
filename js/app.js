@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20717)
-Total output lines: 960
-
 import {
   CATEGORY_COLORS, calculateTrack, dateStartTaipei, displayKm, expenseMetrics, haversineMeters,
   formatDateTime, inBounds, money, pad2, parseTaipeiInput, periodBounds,
@@ -8,9 +5,8 @@ import {
 } from "./domain.js?v=20261204c";
 import { mockService } from "./mock-service.js?v=20261211a";
 import {
-  findNearbyPlaces, getCurrentPosition, hasGoogleMapsKey, loadGoogleMaps,
-  searchPlaces, watchCurrentPosition,
-} from "./maps-service.js?v=20261211b";
+  findNearbyPlaces, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
+} from "./maps-service.js?v=20261211e";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -18,7 +14,7 @@ const state = {
   user: null, users: [], data: null, view: "dashboard", period: "month", customStart: "", customEnd: "",
   expenseFilters: { query: "", categoryId: "", start: "", end: "" }, movementFilters: { type: "all", start: "", end: "" },
   modal: null, draft: null, placeResults: [], mapPick: false, accountMenu: false,
-  currentLocation: null, mapCenter: null, selectedRouteId: null, mapsLibrary: null,
+  currentLocation: null, mapCenter: null, selectedRouteId: null, leafletMaps: [],
   activeTrack: null, trackSummary: null, toastTimer: null,
   trackingWatchId: null, lastTrackRenderAt: 0,
   firebaseAuth: null, dataService: mockService, lastSavedData: null, authReady: false, pendingGoogleSignIn: false,
@@ -197,8 +193,8 @@ function expensesView() {
 const hasCoordinates = (location) => Number.isFinite(location?.lat) && location.lat >= -90 && location.lat <= 90
   && Number.isFinite(location?.lng) && location.lng >= -180 && location.lng <= 180;
 
-function googleMapCanvas(kind, id, label) {
-  return `<div class="google-map-shell"><div class="google-map" id="${id}" data-google-map="${kind}" role="application" aria-label="${esc(label)}"></div><div class="map-service-note" data-maps-status>設定 Google Maps API 金鑰後即可載入真實地圖。</div></div>`;
+function leafletMapCanvas(kind, id, label) {
+  return `<div class="leaflet-map-shell"><div class="leaflet-map" id="${id}" data-leaflet-map="${kind}" role="application" aria-label="${esc(label)}"></div><div class="map-service-note" data-maps-status>正在載入 OpenStreetMap⋯</div></div>`;
 }
 
 function mapView() {
@@ -217,8 +213,8 @@ function mapView() {
   return `<section>${heading("PLACES & MEMORIES", "消費地圖", "只顯示你確認過的消費地點；沒有地點的紀錄一樣會計入支出。")}
     <div class="map-toolbar">${periodControl("map-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
     <div class="map-summary-strip"><div><span class="summary-pin">⌖</span><span><strong>${markers.length}</strong> 個地點</span></div><div><span class="summary-spend">${money(total)}</span><small>期間支出（含未指定地點）</small></div><div><strong>${records.length}</strong><small>筆已確認地點消費</small></div></div>
-    <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${googleMapCanvas("expenses", "expense-map", "已確認消費地點的 Google 地圖")}</div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>相同座標的消費會合併顯示</span></div></section>
-      <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">PLACE DETAIL</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">YOUR PLACES</span><h2>選擇一個標記</h2><p>點選地圖上的標記，查看這個地點的消費摘要。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認位置的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
+    <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${leafletMapCanvas("expenses", "expense-map", "已確認消費地點的 OpenStreetMap")}</div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>地圖資料 © OpenStreetMap contributors · 相同座標會合併</span></div></section>
+      <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">PLACE DETAIL</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><a class="button button-outline external-map-link" href="${esc(googleMapsSearchUrl(selected.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">YOUR PLACES</span><h2>選擇一個標記</h2><p>點選地圖上的標記，或開啟外部地圖查看位置。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<div class="place-list-item"><button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button><a href="${esc(googleMapsSearchUrl(marker.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a></div>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認座標的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
     </div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看地圖。</div>` : ""}
   </section>`;
@@ -272,7 +268,7 @@ function movementView() {
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看移動統計。</div>` : ""}
     ${active ? activeTrackPanel(active, trackPointResult) : startTrackPanel()}
     ${state.trackSummary ? trackSummaryPanel(state.trackSummary) : ""}
-    ${selectedRoute ? `<section class="panel saved-route-map"><div class="panel-heading"><div><span class="eyebrow">SAVED ROUTE</span><h2>${selectedRoute.activityType === "commute" ? "通勤路線" : "個人移動路線"}</h2><p>${formatDateTime(selectedRoute.startedAt)}　·　${displayKm(calculateTrack(selectedRoute.points).distanceMeters)} km</p></div><button class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div>${googleMapCanvas("saved-route", "saved-route-map-canvas", "已保存的 GPS 移動路線")}</section>` : ""}
+    ${selectedRoute ? `<section class="panel saved-route-map"><div class="panel-heading"><div><span class="eyebrow">SAVED ROUTE</span><h2>${selectedRoute.activityType === "commute" ? "通勤路線" : "個人移動路線"}</h2><p>${formatDateTime(selectedRoute.startedAt)}　·　${displayKm(calculateTrack(selectedRoute.points).distanceMeters)} km</p></div><button class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div>${leafletMapCanvas("saved-route", "saved-route-map-canvas", "已保存的 OpenStreetMap 移動路線")}</section>` : ""}
     <section class="panel movement-history"><div class="panel-heading"><div><span class="eyebrow">YOUR ROUTES</span><h2>路線紀錄</h2><p>已完成且有足夠定位點的移動路線。</p></div><div class="route-filters"><select data-filter="movementType" aria-label="依移動類型篩選"><option value="all" ${state.movementFilters.type === "all" ? "selected" : ""}>所有類型</option><option value="commute" ${state.movementFilters.type === "commute" ? "selected" : ""}>通勤</option><option value="personal" ${state.movementFilters.type === "personal" ? "selected" : ""}>個人移動</option></select><input type="date" value="${esc(state.movementFilters.start)}" data-filter="movementStart" aria-label="移動開始日期"><span>至</span><input type="date" value="${esc(state.movementFilters.end)}" data-filter="movementEnd" aria-label="移動結束日期"></div></div>
       ${history.length ? `<div class="route-list">${history.map(routeRow).join("")}</div>` : emptyState("⌁", "還沒有移動路線", "選擇通勤或個人移動，手動開始第一段記錄。", active ? "回到記錄中" : "開始記錄", active ? "scrollToTracker" : "scrollToTracker")}
     </section>
@@ -289,7 +285,7 @@ function activeTrackPanel(active, result) {
   return `<section class="panel tracker-active ${interrupted ? "tracker-interrupted" : ""}" id="tracker"><div class="tracker-live-heading"><div><span class="recording-chip"><i></i>${interrupted ? "記錄已中斷" : active.status === "acquiring" ? "正在取得 GPS" : "前景記錄中"}</span><h2>${active.activityType === "commute" ? "通勤中" : "個人移動中"}</h2><p>${interrupted ? "頁面切到背景時已停止取樣；背景期間不會產生位置點。" : active.status === "acquiring" ? "請允許瀏覽器使用位置，成功取得 GPS 後即開始記錄。" : "只在此頁保持前景時取樣；定位權限可隨時在瀏覽器設定中關閉。"}</p></div><div class="live-distance"><small>目前估算里程</small><strong>${result.distanceAvailable ? displayKm(result.distanceMeters) : "—"}<em> km</em></strong></div></div>
     ${interrupted ? `<div class="inline-alert">記錄已暫停。請選擇繼續、結束或放棄；中斷期間不會新增位置。</div>` : ""}
     ${active.lastError ? `<div class="inline-alert" role="alert">${esc(active.lastError)}</div>` : ""}
-    <div class="active-map">${googleMapCanvas("active-route", "active-route-map", "即時 GPS 移動路線")}</div>
+    <div class="active-map">${leafletMapCanvas("active-route", "active-route-map", "即時 GPS 移動路線")}</div>
     <div class="track-meta"><span><small>開始時間</small><strong>${formatDateTime(active.startedAt)}</strong></span><span><small>有效位置點</small><strong>${result.usablePoints.length} 個</strong></span><span><small>最近定位精度</small><strong>${Number.isFinite(active.lastAccuracyMeters) ? `±${Math.round(active.lastAccuracyMeters)} 公尺` : "等待定位"}</strong></span></div>
     <div class="track-actions">${interrupted ? `<button class="button button-outline" data-action="resumeTrack">重新取得位置並繼續</button>` : ""}${!interrupted && active.status !== "acquiring" ? `<button class="button button-outline" data-action="refreshTrackPosition">⌖ 立即更新位置</button>` : ""}<button class="button button-primary" data-action="finishTrack" ${active.status === "acquiring" ? "disabled" : ""}>結束並查看摘要</button><button class="text-link danger-link" data-action="discardTrack">放棄本次記錄</button></div>
     <p class="inline-note">連續 GPS 記錄只會在你開始後進行；結束或放棄時會停止定位。</p></section>`;
@@ -298,7 +294,7 @@ function activeTrackPanel(active, result) {
 function trackSummaryPanel(summary) {
   const available = summary.distanceAvailable;
   return `<section class="panel track-summary" id="track-summary"><div class="summary-check">✓</div><div class="summary-title"><span class="eyebrow">MOVEMENT SUMMARY</span><h2>這段路程已結束</h2><p>確認後會保存到你的移動路線。</p></div><div class="summary-metrics"><span><small>移動類型</small><strong>${summary.activityType === "commute" ? "通勤" : "個人移動"}</strong></span><span><small>估算里程</small><strong>${available ? `${displayKm(summary.distanceMeters)} km` : "無法計算"}</strong></span><span><small>移動時間</small><strong>${summary.durationSeconds ? formatDuration(summary.durationSeconds) : "—"}</strong></span><span><small>有效定位點</small><strong>${summary.usablePointCount} 個</strong></span></div>
-    ${available ? `<div class="summary-map">${googleMapCanvas("summary-route", "summary-route-map", "剛完成的 GPS 移動路線")}</div>` : `<div class="inline-alert">有效定位點不足，無法計算里程；不會繪製虛構路線。你仍可放棄這次記錄。</div>`}
+    ${available ? `<div class="summary-map">${leafletMapCanvas("summary-route", "summary-route-map", "剛完成的 GPS 移動路線")}</div>` : `<div class="inline-alert">有效定位點不足，無法計算里程；不會繪製虛構路線。你仍可放棄這次記錄。</div>`}
     <div class="track-actions">${available ? `<button class="button button-primary" data-action="saveTrack">確認並保存路線</button>` : ""}<button class="button button-outline" data-action="discardTrack">放棄並刪除</button></div></section>`;
 }
 
@@ -318,7 +314,12 @@ function settingsView() {
   const user = state.user;
   const googleUser = user.authProvider === "google";
   return `<section>${heading("PREFERENCES", "設定與分類管理", "管理記帳偏好與個人分類。分類停用後，過去的紀錄仍會保留。", `<button class="button button-outline" data-action="signOut">登出</button>`)}
-    <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>帳號資訊</h2></div></…717 tokens truncated…oogle 登入已啟用；帳本資料仍存於此瀏覽器，尚未同步至雲端。" : "示範帳號資料儲存在此瀏覽器，不會連接 Google 登入。"} Google Maps 需設定受 HTTP referrer 限制的 Maps API 金鑰。</p>
+    <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>帳號資訊</h2></div></div><div class="profile-card"><span class="avatar avatar-large">${esc(initials(user.name))}</span><span><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span></div><div class="setting-line"><span><strong>資料來源</strong><small>${googleUser ? "Firebase Cloud Firestore" : "目前帳號的本機示範資料"}</small></span><span class="demo-badge"><i></i> ${googleUser ? "Google" : "模擬"}</span></div><div class="setting-line"><span><strong>幣別</strong><small>新台幣（TWD）</small></span><strong>NT$</strong></div></section>
+      <section class="panel settings-location"><div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h2>定位輔助</h2></div><span class="setting-gear">⌖</span></div><p>新增消費時，可按下按鈕使用瀏覽器定位並搜尋附近的 OpenStreetMap 地點。關閉後仍可手動搜尋或略過地點。</p><label class="switch-row"><span><strong>啟用定位輔助</strong><small>只在你點選尋找附近地點後啟動</small></span><input type="checkbox" data-filter="locationAssist" ${state.data.profile.locationAssistEnabled ? "checked" : ""}><span class="switch-ui" aria-hidden="true"></span></label><div class="privacy-foot">頁面載入與閒置時不會啟用定位。</div></section></div>
+    <section class="panel category-manager"><div class="panel-heading"><div><span class="eyebrow">CATEGORIES</span><h2>個人分類</h2><p>可建立、重新命名或封存分類；被消費紀錄使用的分類會保留歷史關聯。</p></div><button class="button button-primary" data-action="newCategory">＋ 新增分類</button></div>
+      <div class="category-manager-list">${[...state.data.categories].sort((a, b) => a.sortOrder - b.sortOrder).map((category) => { const used = state.data.expenses.some((expense) => expense.categoryId === category.id); return `<div class="category-manager-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-manager-name"><strong>${esc(category.name)}</strong><small>${category.isDefault ? "預設分類" : "自訂分類"}${used ? " · 有歷史紀錄" : ""}</small></span><span class="category-state ${category.isActive ? "active" : "archived"}">${category.isActive ? "使用中" : "已封存"}</span><button class="row-edit-button" data-action="editCategory" data-id="${esc(category.id)}">重新命名</button>${category.isActive ? `<button class="row-edit-button" data-action="archiveCategory" data-id="${esc(category.id)}">封存</button>` : used ? `<span class="muted">保留歷史</span>` : `<button class="row-edit-button danger-link" data-action="askDeleteCategory" data-id="${esc(category.id)}">刪除</button>`}</div>`; }).join("")}</div>
+    </section>
+    <p class="method-note"><span>ⓘ</span> ${googleUser ? "Google 登入已啟用；帳本資料同步至 Firebase Cloud Firestore。" : "示範帳號資料儲存在此瀏覽器，不會連接 Google 登入。"} 地圖使用 OpenStreetMap，無需地圖 API 金鑰；公共地圖服務依合理使用政策提供。</p>
   </section>`;
 }
 
@@ -331,12 +332,17 @@ function modalView() {
   return "";
 }
 
+function placeSuggestionRow(place, index) {
+  const location = { lat: place.lat, lng: place.lng };
+  return `<div class="suggestion-row" role="listitem"><button type="button" class="suggestion-select" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button><a class="suggestion-google-link" href="${esc(googleMapsSearchUrl(location))}" target="_blank" rel="noopener noreferrer">Google 地圖 ↗</a></div>`;
+}
+
 function expenseModal() {
   const draft = state.draft;
   const edit = Boolean(draft.id);
   const errors = state.formErrors || {};
   const selectedPlace = draft.location?.confirmed;
-  const suggestedServices = state.data.profile.locationAssistEnabled ? `<button class="button button-outline" data-action="locatePlaces">⌖ 尋找附近商家</button>` : `<span class="disabled-hint">定位輔助已關閉，可使用手動搜尋。</span>`;
+  const suggestedServices = state.data.profile.locationAssistEnabled ? `<button class="button button-outline" data-action="locatePlaces">⌖ 尋找附近地點</button>` : `<span class="disabled-hint">定位輔助已關閉，可使用手動搜尋。</span>`;
   return `<div class="modal-backdrop" data-action="closeModal"><section class="modal expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-title" data-stop-click>
     <div class="modal-heading"><div><span class="eyebrow">${edit ? "EDIT EXPENSE" : "NEW EXPENSE"}</span><h2 id="expense-title">${edit ? "編輯消費紀錄" : "記下這筆消費"}</h2><p>${edit ? "更新這筆消費的詳細資料。" : "先記下金額與分類，消費地點可以稍後再確認。"}</p></div>${button("×", "closeModal", "icon-button")}</div>
     <form id="expense-form" novalidate>
@@ -345,16 +351,16 @@ function expenseModal() {
       <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
       <div class="form-field merchant-field"><label for="expense-merchant">商家名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：小巷日和" value="${esc(draft.merchantName || "")}"></div>
       <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>位置只有在選取商家或地圖點位後才會確認。</small></div><button class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
-        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><span><strong>${esc(draft.location.label || draft.merchantName || "已確認位置")}</strong><small>${esc(draft.location.address || "你已確認這個地點")}</small></span><span class="confirmed-tag">已確認</span></div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
+        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><span><strong>${esc(draft.location.label || draft.merchantName || "已確認位置")}</strong><small>${esc(draft.location.address || "你已確認這個地點")}</small></span><span class="confirmed-tag">已確認</span><a class="selected-place-map-link" href="${esc(googleMapsSearchUrl(draft.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a></div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
         ${state.locationHint ? `<div class="location-hint">${esc(state.locationHint)}</div>` : ""}
         ${state.manualSearch ? `<div class="manual-place-search"><label for="place-query" class="visually-hidden">搜尋商家</label><div class="search-control"><span>⌕</span><input id="place-query" type="search" placeholder="輸入商家或地址" value="${esc(state.placeQuery || "")}" data-filter="placeQuery"><button data-action="searchPlaces">搜尋</button></div></div>` : ""}
-        ${state.placeResults.length ? `<div class="place-suggestions" role="list" aria-label="商家建議">${state.placeResults.map((place, index) => `<button type="button" class="suggestion-row" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button>`).join("")}</div>` : ""}
-        ${state.mapPick ? `<div class="map-pick-panel"><div class="map-pick-heading"><span>點選 Google 地圖確認位置</span><small>位置只會在你確認後保存</small></div>${googleMapCanvas("picker", "place-picker-map", "點選 Google 地圖選擇消費地點")}<p>按地圖上的位置來確認這筆消費地點。</p></div>` : ""}
+        ${state.placeResults.length ? `<div class="place-suggestions" role="list" aria-label="地點建議">${state.placeResults.map(placeSuggestionRow).join("")}</div>` : ""}
+        ${state.mapPick ? `<div class="map-pick-panel"><div class="map-pick-heading"><span>點選 OpenStreetMap 確認位置</span><small>位置只會在你確認後保存</small></div>${leafletMapCanvas("picker", "place-picker-map", "點選 OpenStreetMap 選擇消費地點")}<p>按地圖上的位置來確認這筆消費地點。</p></div>` : ""}
       </div>
       <div class="form-field note-field"><div class="label-with-count"><label for="expense-note">備註 <span class="optional-mark">選填</span></label><small>${(draft.note || "").length} / 500</small></div><textarea id="expense-note" name="note" rows="3" placeholder="留下一點補充說明⋯">${esc(draft.note || "")}</textarea>${errors.note ? `<span class="field-error" role="alert">${esc(errors.note)}</span>` : ""}</div>
       <div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${edit ? "儲存變更" : "儲存消費"} <span>→</span></button></div>
     </form>
-    <div class="mock-service-note"><span>ⓘ</span> 裝置定位只會在你按下按鈕後啟動；Google Maps 金鑰未設定時，地點搜尋與地圖無法載入。</div>
+    <div class="mock-service-note"><span>ⓘ</span> 裝置定位只會在你按下按鈕後啟動；地圖與 OpenStreetMap 地點搜尋無需 API 金鑰，請遵守公共服務的合理使用限制。</div>
   </section></div>`;
 }
 
@@ -380,106 +386,107 @@ function trackForMap(kind) {
   return null;
 }
 
-function drawGoogleMap(container, libraries) {
-  const kind = container.dataset.googleMap;
+function drawLeafletMap(container, L) {
+  const kind = container.dataset.leafletMap;
   const route = trackForMap(kind);
   const markers = kind === "expenses" ? (state.mapMarkers || []) : [];
   const routeResult = route ? calculateTrack(route.points || []) : null;
-  const coordinates = kind === "picker" ? [] : kind === "expenses"
+  const coordinates = kind === "expenses"
     ? markers.map((marker) => marker.location)
     : (routeResult?.usablePoints || []).map((point) => point.location);
   const fallbackCenter = state.currentLocation || state.mapCenter || { lat: 25.033, lng: 121.5654 };
-  const map = new libraries.Map(container, {
-    center: coordinates[0] || fallbackCenter,
-    zoom: coordinates.length ? 14 : 13,
-    mapId: "DEMO_MAP_ID",
-    mapTypeControl: false,
-    streetViewControl: false,
-    fullscreenControl: true,
-    clickableIcons: false,
-    gestureHandling: "cooperative",
-  });
-  const bounds = new libraries.maps.LatLngBounds();
-  const addBound = (location) => { if (hasCoordinates(location)) bounds.extend(location); };
-  const addMarker = (location, title, glyph, onClick = null) => {
-    const content = document.createElement("span");
-    content.className = "google-map-pin";
-    content.textContent = glyph;
-    const marker = new libraries.AdvancedMarkerElement({ map, position: location, title, content, gmpClickable: Boolean(onClick) });
-    if (onClick) marker.addEventListener("gmp-click", onClick);
+  const map = L.map(container, { scrollWheelZoom: false, preferCanvas: true }).setView(
+    coordinates[0] || [fallbackCenter.lat, fallbackCenter.lng],
+    coordinates.length ? 14 : 13,
+  );
+  state.leafletMaps.push(map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
+  }).addTo(map);
+
+  const bounds = L.latLngBounds([]);
+  const addBound = (location) => {
+    if (hasCoordinates(location)) bounds.extend([location.lat, location.lng]);
+  };
+  const addMarker = (location, title, glyph, popupContent) => {
+    const icon = L.divIcon({
+      className: "ledger-leaflet-icon",
+      html: `<span class="ledger-leaflet-pin"><span>${esc(glyph)}</span></span>`,
+      iconSize: [34, 42],
+      iconAnchor: [17, 40],
+      popupAnchor: [0, -37],
+    });
+    const marker = L.marker([location.lat, location.lng], { title, icon }).addTo(map);
+    if (popupContent) marker.bindPopup(popupContent);
     return marker;
   };
+  const googleLink = (location) => `<a class="map-popup-link" href="${esc(googleMapsSearchUrl(location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a>`;
 
   if (kind === "expenses") {
     markers.forEach((item) => {
       addBound(item.location);
-      addMarker(item.location, item.merchantName || item.location.label || "消費地點", item.count > 1 ? String(item.count) : "•", () => {
-        state.selectedMapId = item.id;
-        render({ restoreFocus: false });
-      });
+      const title = item.merchantName || item.location.label || "消費地點";
+      const marker = addMarker(item.location, title, item.count > 1 ? String(item.count) : "•",
+        `<strong>${esc(title)}</strong><br><span>${item.count} 筆・${money(item.total)}</span><br>${googleLink(item.location)}`);
+      if (item.id === state.selectedMapId) marker.openPopup();
     });
   }
 
   if (routeResult) {
     routeResult.usablePoints.forEach((point) => addBound(point.location));
-    routeResult.validSegments.forEach((segment) => new libraries.Polyline({
-      map,
-      path: [segment.from.location, segment.to.location],
-      geodesic: true,
-      strokeColor: "#19765a",
-      strokeOpacity: 0.9,
-      strokeWeight: 5,
-    }));
+    routeResult.validSegments.forEach((segment) => L.polyline([
+      [segment.from.location.lat, segment.from.location.lng],
+      [segment.to.location.lat, segment.to.location.lng],
+    ], { color: "#19765a", opacity: 0.9, weight: 5 }).addTo(map));
     const points = routeResult.usablePoints;
-    if (points.length) addMarker(points[0].location, "起點", "起");
-    if (points.length > 1) addMarker(points.at(-1).location, "終點", "終");
+    if (points.length) {
+      const first = points[0].location;
+      addMarker(first, "起點", "起", `<strong>路線起點</strong><br>${googleLink(first)}`);
+    }
+    if (points.length > 1) {
+      const last = points.at(-1).location;
+      addMarker(last, "終點", "終", `<strong>路線終點</strong><br>${googleLink(last)}`);
+    }
   }
 
   if (kind === "picker") {
     if (state.currentLocation) {
-      addMarker(state.currentLocation, "目前位置", "我");
-      map.setCenter(state.currentLocation);
-      map.setZoom(16);
+      addMarker(state.currentLocation, "目前位置", "我", `<strong>目前位置</strong><br>${googleLink(state.currentLocation)}`);
+      map.setView([state.currentLocation.lat, state.currentLocation.lng], 16);
     }
-    map.addListener("click", (event) => {
-      if (!event.latLng || !state.draft || !state.mapPick) return;
-      const lat = event.latLng.lat();
-      const lng = event.latLng.lng();
+    map.on("click", (event) => {
+      if (!state.draft || !state.mapPick) return;
+      const { lat, lng } = event.latlng;
       const label = `地圖選點（${lat.toFixed(5)}, ${lng.toFixed(5)}）`;
-      state.draft.location = { lat, lng, label, address: label, merchantName: state.draft.merchantName || null, confirmed: true };
+      state.draft.location = { lat, lng, label, address: label, merchantName: state.draft.merchantName || null, placeId: null, confirmed: true };
       state.mapPick = false;
       state.locationHint = "已確認地圖位置；你可以補上商家名稱後儲存。";
       render({ restoreFocus: false });
     });
   }
 
-  if (coordinates.length > 1 || (routeResult?.usablePoints.length || 0) > 1) {
-    if (!bounds.isEmpty()) map.fitBounds(bounds, 48);
-  } else if (coordinates.length === 1) {
-    map.setCenter(coordinates[0]);
-    map.setZoom(16);
-  }
+  if (bounds.isValid() && coordinates.length > 1) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
+  requestAnimationFrame(() => { if (container.isConnected) map.invalidateSize({ pan: false }); });
   const status = container.parentElement?.querySelector("[data-maps-status]");
   if (status) status.hidden = true;
 }
 
-async function syncGoogleMaps() {
-  const containers = [...root.querySelectorAll("[data-google-map]")];
+function clearLeafletMaps() {
+  state.leafletMaps.forEach((map) => map.remove());
+  state.leafletMaps = [];
+}
+
+async function syncLeafletMaps() {
+  const containers = [...root.querySelectorAll("[data-leaflet-map]")];
   if (!containers.length) return;
-  if (!hasGoogleMapsKey()) {
-    containers.forEach((container) => {
-      const status = container.parentElement?.querySelector("[data-maps-status]");
-      if (status) status.textContent = "Google Maps 尚未設定 API 金鑰。加入受限金鑰後即可使用地圖與 Places 商家搜尋。";
-    });
-    return;
-  }
   try {
-    state.mapsLibrary ||= await loadGoogleMaps();
-    containers.filter((container) => container.isConnected).forEach((container) => drawGoogleMap(container, state.mapsLibrary));
+    const L = await loadLeaflet();
+    containers.filter((container) => container.isConnected).forEach((container) => drawLeafletMap(container, L));
   } catch (error) {
     containers.filter((container) => container.isConnected).forEach((container) => {
       const status = container.parentElement?.querySelector("[data-maps-status]");
-      if (status) status.textContent = error.message || "Google Maps 載入失敗，請確認 API 設定。";
+      if (status) status.textContent = error.message || "OpenStreetMap 載入失敗，請檢查網路連線。";
     });
   }
 }
@@ -489,6 +496,7 @@ function render({ restoreFocus = true } = {}) {
   const marker = active?.dataset?.filter;
   const selStart = active?.selectionStart;
   const selEnd = active?.selectionEnd;
+  clearLeafletMaps();
   root.innerHTML = state.user && state.data ? appShell() : loginView();
   if (marker) {
     const replacement = root.querySelector(`[data-filter="${marker}"]`);
@@ -496,7 +504,7 @@ function render({ restoreFocus = true } = {}) {
     if (replacement?.setSelectionRange && selStart !== null) replacement.setSelectionRange(selStart, selEnd);
   }
   if (state.modal?.type === "expense") requestAnimationFrame(() => root.querySelector("#expense-amount")?.focus({ preventScroll: true }));
-  requestAnimationFrame(() => { void syncGoogleMaps(); });
+  requestAnimationFrame(() => { void syncLeafletMaps(); });
 }
 
 async function reloadData() {
@@ -650,14 +658,13 @@ async function activateAction(action, target) {
     case "period": state.period = target.dataset.period; if (state.period === "custom" && (!state.customStart || !state.customEnd)) { const today = new Date(); state.customEnd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(today); state.customStart = state.customEnd.slice(0, 8) + "01"; } render(); break;
     case "clearExpenseFilters": state.expenseFilters = { query: "", categoryId: "", start: "", end: "" }; render({ restoreFocus: false }); break;
     case "locatePlaces": {
-      if (!hasGoogleMapsKey()) { state.locationHint = "Google Maps API 金鑰尚未設定；目前位置不會被送出搜尋。"; render({ restoreFocus: false }); break; }
-      state.locationHint = "請允許瀏覽器使用位置，正在搜尋附近商家⋯"; state.placeResults = []; render({ restoreFocus: false });
+      state.locationHint = "請允許瀏覽器使用位置，正在搜尋附近 OpenStreetMap 地點⋯"; state.placeResults = []; render({ restoreFocus: false });
       try {
         const position = await getCurrentPosition();
         state.currentLocation = { lat: position.lat, lng: position.lng };
         state.mapCenter = state.currentLocation;
         state.placeResults = await findNearbyPlaces(state.currentLocation);
-        state.locationHint = state.placeResults.length ? "已依目前位置找到附近商家；選取後才會保存地點。" : "附近沒有找到商家；你仍可手動搜尋或略過地點。";
+        state.locationHint = state.placeResults.length ? "已依目前位置找到附近的 OSM 地點；選取後才會保存。" : "附近沒有找到 OSM 地點；你仍可手動搜尋或略過地點。";
       } catch (error) { state.locationHint = error.message; }
       render({ restoreFocus: false }); break;
     }
@@ -665,10 +672,10 @@ async function activateAction(action, target) {
     case "searchPlaces": {
       const query = (state.placeQuery || "").trim();
       if (!query) { state.locationHint = "請輸入商家名稱或地址。"; render({ restoreFocus: false }); break; }
-      state.locationHint = "正在搜尋 Google Places⋯"; render({ restoreFocus: false });
+      state.locationHint = "正在搜尋 OpenStreetMap 地點⋯"; render({ restoreFocus: false });
       try {
         state.placeResults = await searchPlaces(query, state.currentLocation || state.mapCenter || { lat: 25.033, lng: 121.5654 });
-        state.locationHint = state.placeResults.length ? "選取商家後才會確認並保存地點。" : "找不到符合的商家；你可以改用地圖選點或略過地點。";
+        state.locationHint = state.placeResults.length ? "選取地點後才會確認並保存。" : "找不到符合的地點；你可以改用地圖選點或略過地點。";
       } catch (error) { state.placeResults = []; state.locationHint = error.message; }
       render({ restoreFocus: false }); break;
     }
