@@ -6,7 +6,7 @@ import {
 import { mockService } from "./mock-service.js?v=20261211a";
 import {
   findNearbyPlaces, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
-} from "./maps-service.js?v=20261211e";
+} from "./maps-service.js?v=20261214f";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -478,16 +478,29 @@ function clearLeafletMaps() {
 }
 
 async function syncLeafletMaps() {
-  const containers = [...root.querySelectorAll("[data-leaflet-map]")];
+  const containers = [...root.querySelectorAll("[data-leaflet-map]")]
+    .filter((container) => !container.dataset.leafletReady && !container.dataset.leafletLoading);
   if (!containers.length) return;
+  containers.forEach((container) => { container.dataset.leafletLoading = "true"; });
   try {
     const L = await loadLeaflet();
-    containers.filter((container) => container.isConnected).forEach((container) => drawLeafletMap(container, L));
+    for (const container of containers) {
+      if (!container.isConnected) continue;
+      try {
+        drawLeafletMap(container, L);
+        container.dataset.leafletReady = "true";
+      } catch (error) {
+        const status = container.parentElement?.querySelector("[data-maps-status]");
+        if (status) status.textContent = error.message || "無法初始化 OpenStreetMap。";
+      }
+    }
   } catch (error) {
     containers.filter((container) => container.isConnected).forEach((container) => {
       const status = container.parentElement?.querySelector("[data-maps-status]");
       if (status) status.textContent = error.message || "OpenStreetMap 載入失敗，請檢查網路連線。";
     });
+  } finally {
+    containers.forEach((container) => { delete container.dataset.leafletLoading; });
   }
 }
 
@@ -962,4 +975,3 @@ async function boot() {
   }
 }
 boot();
-
