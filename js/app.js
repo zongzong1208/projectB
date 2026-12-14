@@ -17,7 +17,9 @@ const state = {
   currentLocation: null, mapCenter: null, selectedRouteId: null, leafletMaps: [],
   activeTrack: null, trackSummary: null, toastTimer: null,
   trackingWatchId: null, lastTrackRenderAt: 0,
-  firebaseAuth: null, dataService: mockService, lastSavedData: null, authReady: false, pendingGoogleSignIn: false,
+  firebaseAuth: null, firebaseUser: null, authSyncUid: null, authSyncPromise: null,
+  dataService: mockService, lastSavedData: null, authReady: false, pendingGoogleSignIn: false,
+  loadingCloudData: false, cloudLoadError: "",
 };
 
 const esc = safeText;
@@ -75,6 +77,25 @@ function loginView() {
       </div>
     </section>
     ${state.modal?.type === "accountPicker" ? accountPicker() : ""}
+  </main>`;
+}
+
+function authStatusView() {
+  const loading = state.loadingCloudData;
+  const message = state.cloudLoadError || "帳本資料尚未載入，請重試。";
+  return `<main class="login-page">
+    <section class="login-card auth-status-card">
+      <div class="login-art auth-status-art"><div class="login-brand">${brandMark}<span>生活帳本</span></div><span class="art-label label-one">每一筆，都有跡可循</span><span class="art-label label-two">Spend with intention</span></div>
+      <div class="login-copy">
+        <span class="eyebrow">GOOGLE ACCOUNT</span>
+        <h1>${loading ? "正在開啟你的帳本" : "帳本尚未載入"}</h1>
+        <p>${loading ? `Google 帳戶已驗證，正在載入 ${esc(state.user?.name || "你的")} 的雲端資料。` : `Google 帳戶 ${esc(state.user?.email || "")} 已驗證，但雲端帳本資料尚未載入。`}</p>
+        ${loading
+          ? `<div class="auth-loading" role="status"><span class="auth-spinner" aria-hidden="true"></span><span>正在連線至 Firebase Firestore…</span></div>`
+          : `<div class="auth-load-error" role="alert">${esc(message)}</div>${button("重試載入帳本", "retryCloudData", "google-button")}`}
+        ${button("登出並返回登入", "signOut", "login-more")}
+      </div>
+    </section>
   </main>`;
 }
 
@@ -510,7 +531,7 @@ function render({ restoreFocus = true } = {}) {
   const selStart = active?.selectionStart;
   const selEnd = active?.selectionEnd;
   clearLeafletMaps();
-  root.innerHTML = state.user && state.data ? appShell() : loginView();
+  root.innerHTML = state.user && state.data ? appShell() : state.user ? authStatusView() : loginView();
   if (marker) {
     const replacement = root.querySelector(`[data-filter="${marker}"]`);
     replacement?.focus({ preventScroll: true });
@@ -556,6 +577,9 @@ async function syncFirebaseUser(firebaseUser) {
   state.authReady = true;
   if (!firebaseUser) {
     const signedOutGoogle = state.user?.authProvider === "google";
+    state.firebaseUser = null;
+    state.loadingCloudData = false;
+    state.cloudLoadError = "";
     if (signedOutGoogle) {
       stopTrackWatch();
       state.user = null; state.data = null; state.lastSavedData = null; state.dataService = mockService; state.activeTrack = null; state.modal = null; state.accountMenu = false;
@@ -564,6 +588,10 @@ async function syncFirebaseUser(firebaseUser) {
     if (signedOutGoogle) toast("已登出 Google 帳號。", "info");
     return;
   }
+
+  state.firebaseUser = firebaseUser;
+  if (state.authSyncUid === firebaseUser.uid && state.authSyncPromise) return state.authSyncPromise;
+  if (state.user?.uid === firebaseUser.uid && state.data) return;
 
   const welcome = state.pendingGoogleSignIn;
   state.pendingGoogleSignIn = false;
@@ -574,17 +602,38 @@ async function syncFirebaseUser(firebaseUser) {
     photoURL: firebaseUser.photoURL || "",
     authProvider: "google",
   };
-  try {
-    state.dataService = await import("./firebase-data.js?v=20261211d").then((module) => module.firebaseDataService);
-    await reloadData();
-    state.view = "dashboard"; state.period = "month"; state.modal = null;
-    render({ restoreFocus: false });
-    if (welcome) toast(`Google 登入成功，歡迎 ${state.user.name}。`);
-  } catch (error) {
-    state.data = null;
-    render({ restoreFocus: false });
-    toast(`無法載入雲端帳本：${error.message}`, "error");
-  }
+  state.data = null;
+  state.loadingCloudData = true;
+  state.cloudLoadError = "";
+  render({ restoreFocus: false });
+
+  const syncPromise = (async () => {
+    try {
+      state.dataService = await import("./firebase-data.js?v=20261211d").then((module) => module.firebaseDataService);
+      if (state.firebaseUser?.uid !== firebaseUser.uid) return;
+      await reloadData();
+      if (state.firebaseUser?.uid !== firebaseUser.uid) return;
+      state.view = "dashboard"; state.period = "month"; state.modal = null;
+      state.loadingCloudData = false;
+      render({ restoreFocus: false });
+      if (welcome) toast(`Google 登入成功，歡迎 ${state.user.name}。`);
+    } catch (error) {
+      if (state.firebaseUser?.uid !== firebaseUser.uid) return;
+      state.data = null;
+      state.loadingCloudData = false;
+      state.cloudLoadError = error?.message || "請檢查網路後重試。";
+      render({ restoreFocus: false });
+      toast(`雲端帳本載入失敗：${state.cloudLoadError}`, "error");
+    } finally {
+      if (state.authSyncPromise === syncPromise) {
+        state.authSyncPromise = null;
+        state.authSyncUid = null;
+      }
+    }
+  })();
+  state.authSyncUid = firebaseUser.uid;
+  state.authSyncPromise = syncPromise;
+  return syncPromise;
 }
 
 function emptyExpenseDraft(expense = null) {
@@ -641,8 +690,14 @@ async function activateAction(action, target) {
     case "googleLogin":
       if (!state.firebaseAuth) { toast("Firebase 登入服務尚未載入，請重新整理頁面後再試。", "error"); break; }
       state.pendingGoogleSignIn = true;
-      try { await state.firebaseAuth.signInWithGoogle(); }
+      try {
+        const credential = await state.firebaseAuth.signInWithGoogle();
+        if (credential?.user) await syncFirebaseUser(credential.user);
+      }
       catch (error) { state.pendingGoogleSignIn = false; if (error?.code !== "auth/popup-closed-by-user") toast(firebaseAuthErrorMessage(error), "error"); }
+      break;
+    case "retryCloudData":
+      if (state.firebaseUser) await syncFirebaseUser(state.firebaseUser);
       break;
     case "openDemoAccounts":
       state.modal = { type: "accountPicker" };
