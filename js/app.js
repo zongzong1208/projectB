@@ -99,7 +99,7 @@ function periodControl(id = "period") {
 function loginView() {
   return `<main class="login-page">
     <section class="login-card">
-      <div class="login-art"><img class="login-photo" src="https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1600&q=85" alt=""><div class="login-brand" aria-hidden="true">${brandMark}<span>生活帳本</span></div></div>
+      <div class="login-art"><img class="login-photo" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/TWTC_ITB%2C_TICC%2C_Taipei_101_and_Aurora_Plaza_at_night_20180911.jpg/1920px-TWTC_ITB%2C_TICC%2C_Taipei_101_and_Aurora_Plaza_at_night_20180911.jpg" alt=""><div class="login-brand" aria-hidden="true">${brandMark}<span>生活帳本</span></div><a class="login-photo-credit" href="https://commons.wikimedia.org/wiki/File:TWTC_ITB,_TICC,_Taipei_101_and_Aurora_Plaza_at_night_20180911.jpg" target="_blank" rel="noopener noreferrer">照片：范姜中岑 · CC BY-SA 2.0</a></div>
       <div class="login-copy"><h1>生活帳本</h1><p>記錄消費、整理分類，回顧支出與移動。</p>
         <div class="login-benefits"><span><i aria-hidden="true"></i>支出與地點一併整理</span><span><i aria-hidden="true"></i>週・月・自訂分析</span><span><i aria-hidden="true"></i>移動路線與里程回顧</span></div>
         <button class="google-button" data-action="googleLogin"><span class="google-g">G</span><span>使用 Google 帳號登入</span><span class="button-arrow">↗</span></button>
