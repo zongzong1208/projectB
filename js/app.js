@@ -99,7 +99,7 @@ function periodControl(id = "period") {
 function loginView() {
   return `<main class="login-page">
     <section class="login-card">
-      <div class="login-art"><img class="login-photo" src="https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1600&q=85" alt=""><div class="login-brand" aria-hidden="true">${brandMark}<span>生活帳本</span></div></div>
+      <div class="login-art"><img class="login-photo" src="https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1600&q=85" alt=""><div class="login-brand" aria-hidden="true">${brandMark}<span>生活帳本</span></div></div>
       <div class="login-copy"><h1>生活帳本</h1><p>記錄消費、整理分類，回顧支出與移動。</p>
         <div class="login-benefits"><span><i aria-hidden="true"></i>支出與地點一併整理</span><span><i aria-hidden="true"></i>週・月・自訂分析</span><span><i aria-hidden="true"></i>移動路線與里程回顧</span></div>
         <button class="google-button" data-action="googleLogin"><span class="google-g">G</span><span>使用 Google 帳號登入</span><span class="button-arrow">↗</span></button>
