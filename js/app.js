@@ -23,7 +23,7 @@ const state = {
 };
 
 const esc = safeText;
-const initials = (name) => (name || "生活").slice(0, 2);
+const initials = (name) => (name || "生活").trim().slice(-1);
 const brandMark = `<span class="brand-mark" aria-hidden="true"><svg class="brand-piggy" viewBox="0 0 48 48" fill="none"><path d="M15 15.5 12.5 9l9 3.3a15.2 15.2 0 0 1 7-.3l6-5 2.2 8.5a14.5 14.5 0 0 1 4.8 10.7c0 8-6.4 14.5-14.4 14.5h-6.4A14.4 14.4 0 0 1 6.3 26.3c0-4.5 2-8.4 5.2-11l3.5.2Z" fill="#fff"/><path d="M7.8 18.2c-3.3-.4-4.3-2.6-3.3-4.5.7-1.4 2.4-1.8 3.7-.9 1.1.8 1.1 2.2.1 3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M20 12.5 21.5 9l5 3M18.4 39v3.5h5V39m9 0v3.5h5V36" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 18h7" stroke="#477a62" stroke-width="2.4" stroke-linecap="round"/><circle cx="33" cy="21" r="1.5" fill="#477a62"/><path d="M40.4 23.3h3.2a2.7 2.7 0 0 1 0 5.4h-4.3" stroke="#477a62" stroke-width="2.1" stroke-linecap="round"/><circle cx="41.8" cy="25.3" r=".7" fill="#477a62"/><circle cx="41.8" cy="27" r=".7" fill="#477a62"/></svg></span>`;
 const categoryFor = (id) => state.data.categories.find((category) => category.id === id);
 const categoryColor = (category) => CATEGORY_COLORS[category?.name] || ["#739b77", "#c18066", "#7c8fb3", "#ad914d", "#9c7fb4"][Math.abs((category?.id || "x").split("").reduce((sum, char) => sum + char.charCodeAt(0), 0)) % 5];
@@ -51,14 +51,15 @@ const ICON_PATHS = {
   route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h3"/><path d="m15 7 3-4 3 4"/>',
   receiptText: '<path d="M4 3v18l2-1.5L8 21l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5V3l-2 1.5L16 3l-2 1.5L12 3l-2 1.5L8 3 6 4.5 4 3Z"/><path d="M8 9h8m-8 4h5"/>',
 };
-function lucideIcon(name, className = "") {
-  return `<svg class="lucide-icon ${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS.sparkles}</svg>`;
+function lucideIcon(name, className = "", duotone = false) {
+  const highlight = duotone ? '<circle class="duotone-highlight" cx="12" cy="12" r="8.4" fill="currentColor" fill-opacity=".14" stroke="none"/>' : "";
+  return `<svg class="lucide-icon ${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${highlight}${ICON_PATHS[name] || ICON_PATHS.sparkles}</svg>`;
 }
 const CATEGORY_ICONS = { 餐飲: "utensils", 交通: "trainFront", 購物: "shoppingBag", 生活: "house", 娛樂: "ticket", 醫療: "heartPulse", 教育: "bookOpen", 其他: "sparkles" };
 const CUSTOM_CATEGORY_ICONS = { 餐: "utensils", 食: "utensils", 咖啡: "coffee", 車: "car", 旅行: "luggage", 衣: "shirt", 家: "house", 電影: "clapperboard", 健康: "pill", 寵物: "paw" };
 const categoryIcon = (category) => lucideIcon(CATEGORY_ICONS[category?.name]
   || Object.entries(CUSTOM_CATEGORY_ICONS).find(([keyword]) => category?.name?.includes(keyword))?.[1]
-  || "sparkles", "category-icon-svg");
+  || "sparkles", "category-icon-svg", true);
 const money = (amount, className = "") => {
   const formatted = formatMoney(amount).replace(/^NT\$\s*/, "");
   return `<span class="money-value-wrap ${className}" aria-label="新台幣 ${esc(formatted)} 元"><span class="money-currency">NT$</span><span class="money-amount">${esc(formatted)}</span></span>`;
@@ -140,11 +141,11 @@ function accountPicker() {
 }
 
 const NAV = [
-  ["dashboard", "總覽", "layout"], ["expenses", "消費紀錄", "receiptText"], ["map", "消費地圖", "mapPin"],
-  ["analytics", "支出分析", "chart"], ["movement", "移動記錄", "route"],
+  ["dashboard", "總覽", "⌂"], ["expenses", "消費紀錄", "▤"], ["map", "消費地圖", "⌖"],
+  ["analytics", "支出分析", "◔"], ["movement", "移動記錄", "↗"],
 ];
 function navMarkup() {
-  return NAV.map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${lucideIcon(icon)}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
+  return NAV.map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
 }
 function header() {
   return `<header class="topbar"><button class="mobile-brand" data-action="navigate" data-view="dashboard">${brandMark}<span>生活帳本</span></button><div class="topbar-crumb"><span>個人空間</span><span class="crumb-dot">/</span><strong>${NAV.find(([view]) => view === state.view)?.[1] || "設定"}</strong></div><div class="topbar-right"><span class="demo-badge"><i></i> ${state.user?.authProvider === "google" ? "本機資料" : "模擬資料"}</span><button class="avatar account-trigger" data-action="accountMenu" aria-label="開啟帳號選單" aria-expanded="${state.accountMenu}">${esc(initials(state.user?.name))}</button>${state.accountMenu ? `<div class="account-menu"><div class="account-menu-profile"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>${esc(state.user?.email)}</small></span></div><button data-action="navigate" data-view="settings">設定與分類管理</button><button data-action="signOut">登出</button></div>` : ""}</div></header>`;
@@ -152,10 +153,10 @@ function header() {
 
 function appShell() {
   return `<div class="app-layout">
-    <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong></span></button>
+    <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>LIFE LEDGER</small></span></button>
       <div class="nav-label">導覽</div><nav class="side-nav" aria-label="主要導覽">${navMarkup()}</nav>
       <button class="sidebar-new" data-action="newExpense"><span>＋</span><span>新增一筆支出</span><kbd>N</kbd></button>
-      <div class="sidebar-bottom"><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
+      <div class="sidebar-bottom"><div class="side-note"><span class="note-spark">✳</span><p>留意每一份日常，<br>就能看見生活的樣子。</p></div><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
     </aside>
     <div class="workspace">${header()}<main class="main-content" id="main-content">${pageView()}</main></div>
     <nav class="mobile-nav" aria-label="主要導覽">${navMarkup()}<button class="mobile-add" data-action="newExpense" aria-label="新增消費">＋</button></nav>
@@ -183,24 +184,6 @@ function emptyState(icon, title, body, actionLabel = "", action = "") {
   return `<div class="empty-state"><span class="empty-icon">${icon}</span><h3>${title}</h3><p>${body}</p>${actionLabel ? button(actionLabel, action, "button button-primary") : ""}</div>`;
 }
 
-function spendSparkline(records, bounds) {
-  if (!bounds.valid || !bounds.start || !bounds.end) return "";
-  const buckets = Array(12).fill(0);
-  const start = bounds.start.getTime();
-  const span = Math.max(1, bounds.end.getTime() - start);
-  records.forEach((record) => {
-    const ratio = (new Date(record.occurredAt).getTime() - start) / span;
-    const index = Math.max(0, Math.min(buckets.length - 1, Math.floor(ratio * buckets.length)));
-    buckets[index] += record.amount;
-  });
-  const max = Math.max(1, ...buckets);
-  const points = buckets.map((amount, index) => [index * (100 / (buckets.length - 1)), 27 - (amount / max) * 22]);
-  const line = points.map(([x, y], index) => `${index ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  const area = `${line} L 100 30 L 0 30 Z`;
-  const [lastX, lastY] = points.at(-1);
-  return `<svg class="spend-sparkline" viewBox="0 0 100 30" role="img" aria-label="期間支出趨勢" preserveAspectRatio="none"><path class="sparkline-area" d="${area}"/><path class="sparkline-line" d="${line}"/><circle class="sparkline-point" cx="${lastX}" cy="${lastY}" r="1.8"/></svg>`;
-}
-
 function dashboardView() {
   const bounds = currentBounds();
   const records = expensesInPeriod(bounds).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
@@ -215,33 +198,36 @@ function dashboardView() {
   const greeting = taipeiParts().hour < 12 ? "早安" : taipeiParts().hour < 18 ? "午安" : "晚安";
   const displayName = state.user.name.split(" ")[0];
   return `<section class="dashboard-page">
-    <div class="welcome-row"><div><h1>${greeting}，${esc(displayName)}</h1><p>所選期間的收支與移動摘要</p></div><div class="welcome-actions"><time class="welcome-date">${esc(formatDateTime(new Date().toISOString(), false))}</time><button class="button button-primary" data-action="newExpense">新增消費 <span aria-hidden="true">＋</span></button></div></div>
+    <div class="welcome-row"><div><span class="dashboard-date">${esc(formatDateTime(new Date().toISOString(), false))}</span><h1>${greeting}，${esc(displayName)}<span class="greeting-period">。</span></h1><p>讓每一筆紀錄，都成為更了解自己的開始。</p></div><div class="welcome-mark" aria-hidden="true">✳</div></div>
     <div class="dashboard-toolbar">${periodControl("dash-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定日期區間")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">請選擇有效的起訖日期；起日須早於或等於迄日。</div>` : ""}
     <div class="overview-grid">
-      <button type="button" class="hero-spend-card dashboard-kpi-card dashboard-kpi-primary" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，期間總支出 ${metrics.total} 元">
-        <span class="hero-card-top"><span>期間總支出</span><span class="card-interaction-hint">${lucideIcon("arrowRight")}</span></span>
+      <button type="button" class="hero-spend-card dashboard-kpi-card" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，期間總支出 ${metrics.total} 元">
+        <span class="hero-card-top"><span>期間總支出</span></span>
         <span class="hero-amount">${money(metrics.total, "money-prominent")}</span>
-        <span class="hero-card-bottom"><span>${metrics.count} 筆消費紀錄</span><span class="hero-period">${esc(bounds.valid ? bounds.label : "—")}</span></span>
-        <span class="hero-trend">${spendSparkline(records, bounds)}</span>
+        <span class="hero-card-bottom"><span>${metrics.count} 筆消費紀錄</span><span class="hero-period">${esc(bounds.valid ? bounds.label : "—")}</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
+        <span class="hero-orbit orbit-one"></span><span class="hero-orbit orbit-two"></span>
       </button>
       <button type="button" class="stat-card dashboard-kpi-card" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，平均每筆支出 ${metrics.average} 元">
-        <span class="stat-card-heading"><span class="stat-label"><span class="stat-icon icon-coral">${lucideIcon("receiptText")}</span>平均每筆支出</span><span class="card-interaction-hint">${lucideIcon("arrowRight")}</span></span>
-        <strong>${money(metrics.average)}</strong><small>期間 ${metrics.count} 筆紀錄</small>
+        <span class="stat-label"><span class="stat-icon icon-coral">▤</span>平均每筆支出</span>
+        <strong>${money(metrics.average)}</strong><small>依所選期間消費計算</small>
+        <span class="stat-foot"><span>查看消費紀錄</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
       </button>
       <button type="button" class="stat-card dashboard-kpi-card movement-stat" data-action="navigate" data-view="movement" aria-label="查看移動紀錄，共 ${sessions.length} 次">
-        <span class="stat-card-heading"><span class="stat-label"><span class="stat-icon icon-blue">${lucideIcon("route")}</span>移動里程</span><span class="card-interaction-hint">${lucideIcon("arrowRight")}</span></span>
+        <span class="stat-label"><span class="stat-icon icon-blue">⌁</span>移動里程</span>
         <strong>${displayKm(distanceMeters)}<em> km</em></strong><small>${sessions.length} 次已完成移動</small>
+        <span class="stat-foot"><span>查看移動路線</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
       </button>
     </div>
     <div class="dashboard-columns">
       <section class="panel category-overview"><div class="panel-heading"><h2>分類概況</h2><button class="quiet-link" data-action="navigate" data-view="analytics">查看分析　→</button></div>
-        ${topCategories.length ? `<div class="category-overview-list">${topCategories.map((category) => `<div class="category-overview-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-overview-name">${esc(category.name)}<small>${category.count} 筆</small></span><span class="category-overview-value">${money(category.amount)}<small>${Math.round(category.percent)}%</small></span></div><div class="progress-track"><span style="width:${category.percent}%;--category-color:${categoryColor(category)}"></span></div>`).join("")}</div>` : emptyState(lucideIcon("chart"), "尚無分類資料", "所選期間沒有消費紀錄。", "新增消費", "newExpense")}
+        ${topCategories.length ? `<div class="category-overview-list">${topCategories.map((category) => `<div class="category-overview-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-overview-name">${esc(category.name)}<small>${category.count} 筆</small></span><span class="category-overview-value">${money(category.amount)}<small>${Math.round(category.percent)}%</small></span></div><div class="progress-track"><span style="width:${category.percent}%;--category-color:${categoryColor(category)}"></span></div>`).join("")}</div>` : emptyState("◔", "還沒有消費資料", "新增一筆消費後，分類概況會在這裡更新。", "新增消費", "newExpense")}
       </section>
       <section class="panel recent-panel"><div class="panel-heading"><h2>最近消費</h2><button class="quiet-link" data-action="navigate" data-view="expenses">全部紀錄　→</button></div>
-        ${latest.length ? `<div class="recent-list">${latest.map((expense) => expenseRow(expense, true)).join("")}</div>` : emptyState(lucideIcon("receiptText"), "尚無消費紀錄", "新增消費後會顯示在這裡。", "新增消費", "newExpense")}
+        ${latest.length ? `<div class="recent-list">${latest.map((expense) => expenseRow(expense, true)).join("")}</div>` : emptyState("▤", "還沒有消費紀錄", "你的第一筆日常支出會出現在這裡。", "記下第一筆", "newExpense")}
       </section>
     </div>
+    <section class="quick-add-strip"><span class="quick-add-icon">＋</span><span><strong>剛完成一筆消費？</strong><small>記下金額與分類，方便日後回顧。</small></span><button class="button button-light" data-action="newExpense">快速記帳 <span>↗</span></button></section>
   </section>`;
 }
 
