@@ -55,11 +55,11 @@ function lucideIcon(name, className = "", duotone = false) {
   const highlight = duotone ? '<circle class="duotone-highlight" cx="12" cy="12" r="8.4" fill="currentColor" fill-opacity=".14" stroke="none"/>' : "";
   return `<svg class="lucide-icon ${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${highlight}${ICON_PATHS[name] || ICON_PATHS.sparkles}</svg>`;
 }
-const CATEGORY_ICONS = { 餐飲: "utensils", 交通: "trainFront", 購物: "shoppingBag", 生活: "house", 娛樂: "ticket", 醫療: "heartPulse", 教育: "bookOpen", 其他: "sparkles" };
-const CUSTOM_CATEGORY_ICONS = { 餐: "utensils", 食: "utensils", 咖啡: "coffee", 車: "car", 旅行: "luggage", 衣: "shirt", 家: "house", 電影: "clapperboard", 健康: "pill", 寵物: "paw" };
-const categoryIcon = (category) => lucideIcon(CATEGORY_ICONS[category?.name]
+const CATEGORY_ICONS = { 餐飲: "🍜", 交通: "🚇", 購物: "🛍️", 生活: "🏠", 娛樂: "🎟️", 醫療: "🩺", 教育: "📚", 其他: "✨" };
+const CUSTOM_CATEGORY_ICONS = { 餐: "🍜", 食: "🍜", 咖啡: "☕", 車: "🚗", 旅行: "🧳", 衣: "👕", 家: "🏠", 電影: "🎬", 健康: "💊", 寵物: "🐾" };
+const categoryIcon = (category) => CATEGORY_ICONS[category?.name]
   || Object.entries(CUSTOM_CATEGORY_ICONS).find(([keyword]) => category?.name?.includes(keyword))?.[1]
-  || "sparkles", "category-icon-svg", true);
+  || "✳️";
 const money = (amount, className = "") => {
   const formatted = formatMoney(amount).replace(/^NT\$\s*/, "");
   return `<span class="money-value-wrap ${className}" aria-label="新台幣 ${esc(formatted)} 元"><span class="money-currency">NT$</span><span class="money-amount">${esc(formatted)}</span></span>`;
