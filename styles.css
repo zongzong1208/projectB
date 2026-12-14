@@ -571,6 +571,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .login-art { position: relative; min-height: 570px; overflow: hidden; background: #263b35; }
 .login-art::after { position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, #091713a6 0%, #101e1957 42%, #14231d14 100%); content: ""; pointer-events: none; }
 .login-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; }
+.login-photo-credit { position: absolute; z-index: 2; bottom: 11px; left: 14px; color: #fff; font-size: 10px; line-height: 1.4; text-shadow: 0 1px 5px #08110dd9; opacity: .88; }
+.login-photo-credit:hover { opacity: 1; text-decoration: underline; }
 .art-label { position: absolute; z-index: 2; color: #f8f5eb; font-size: 14.6px; letter-spacing: .06em; text-shadow: 0 2px 12px #061326d9; }
 .label-one { top: 157px; left: 30px; padding: 9px 12px; border: 1px solid #ffffff35; border-radius: 9px; background: #08172b4d; backdrop-filter: blur(6px); }
 .label-two { right: 25px; bottom: 37px; font-size: 13px; letter-spacing: .16em; }
