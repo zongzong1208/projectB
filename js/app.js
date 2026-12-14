@@ -156,7 +156,7 @@ function appShell() {
     <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>LIFE LEDGER</small></span></button>
       <div class="nav-label">導覽</div><nav class="side-nav" aria-label="主要導覽">${navMarkup()}</nav>
       <button class="sidebar-new" data-action="newExpense"><span>＋</span><span>新增一筆支出</span><kbd>N</kbd></button>
-      <div class="sidebar-bottom"><div class="side-note"><span class="note-spark">✳</span><p>留意每一份日常，<br>就能看見生活的樣子。</p></div><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
+      <div class="sidebar-bottom"><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
     </aside>
     <div class="workspace">${header()}<main class="main-content" id="main-content">${pageView()}</main></div>
     <nav class="mobile-nav" aria-label="主要導覽">${navMarkup()}<button class="mobile-add" data-action="newExpense" aria-label="新增消費">＋</button></nav>
@@ -198,7 +198,7 @@ function dashboardView() {
   const greeting = taipeiParts().hour < 12 ? "早安" : taipeiParts().hour < 18 ? "午安" : "晚安";
   const displayName = state.user.name.split(" ")[0];
   return `<section class="dashboard-page">
-    <div class="welcome-row"><div><span class="dashboard-date">${esc(formatDateTime(new Date().toISOString(), false))}</span><h1>${greeting}，${esc(displayName)}<span class="greeting-period">。</span></h1><p>讓每一筆紀錄，都成為更了解自己的開始。</p></div><div class="welcome-mark" aria-hidden="true">✳</div></div>
+    <div class="welcome-row"><div><span class="dashboard-date">${esc(formatDateTime(new Date().toISOString(), false))}</span><h1>${greeting}，${esc(displayName)}<span class="greeting-period">。</span></h1><p>讓每一筆紀錄，都成為更了解自己的開始。</p></div></div>
     <div class="dashboard-toolbar">${periodControl("dash-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定日期區間")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">請選擇有效的起訖日期；起日須早於或等於迄日。</div>` : ""}
     <div class="overview-grid">
