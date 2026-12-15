@@ -517,6 +517,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .suggestion-row { display: flex; width: 100%; min-height: 51px; align-items: center; gap: 8px; padding: 7px 9px; border-bottom: 1px solid #edf0eb; }
 .suggestion-row:last-child { border-bottom: 0; }
 .suggestion-row:hover { background: #f7faf5; }
+.custom-place-suggestion { flex-wrap: wrap; border-top: 1px dashed #e5ebe2; background: #fbfcf9; }
+.custom-place-suggestion .suggestion-google-link { margin-left: 35px; white-space: normal; overflow-wrap: anywhere; }
 .suggestion-select { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; text-align: left; }
 .suggestion-google-link { color: #19765a; font-size: 11px; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
 .suggestion-pin { display: grid; width: 27px; height: 27px; flex: 0 0 27px; place-items: center; border-radius: 8px; color: #67846b; background: #edf3e9; font-size: 18.2px; }

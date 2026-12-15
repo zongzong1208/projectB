@@ -6,7 +6,7 @@ import {
 import { mockService } from "./mock-service.js?v=20261215w";
 import {
   findNearbyPlaces, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, reverseGeocode, searchPlaces, watchCurrentPosition,
-} from "./maps-service.js?v=20261215x";
+} from "./maps-service.js?v=20261215y";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
@@ -436,6 +436,13 @@ function placeSuggestionRow(place, index) {
   return `<div class="suggestion-row" role="listitem"><button type="button" class="suggestion-select" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button><a class="suggestion-google-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer">Google 地圖 ↗</a></div>`;
 }
 
+function customPlaceSuggestionRow(query) {
+  const placeName = String(query || "").trim();
+  if (!placeName) return "";
+  const googleMapsUrl = googleMapsSearchUrl({ label: placeName }, placeName);
+  return `<div class="suggestion-row custom-place-suggestion" role="listitem"><button type="button" class="suggestion-select" data-action="confirmCustomPlace" data-query="${esc(placeName)}"><span class="suggestion-pin">＋</span><span><strong>直接使用「${esc(placeName)}」建立地點</strong><small>找不到特定分店時，也可以用名稱保存</small></span><span class="suggestion-confirm">使用</span></button><a class="suggestion-google-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer">在 Google 地圖搜尋「${esc(placeName)}」 ↗</a></div>`;
+}
+
 function expenseModal() {
   const draft = state.draft;
   const edit = Boolean(draft.id);
@@ -450,10 +457,10 @@ function expenseModal() {
       <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
       <div class="form-field merchant-field"><label for="expense-merchant">項目名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：午餐、捷運月票" value="${esc(draft.merchantName || "")}"></div>
       <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>位置只有在選取商家或地圖點位後才會確認。</small></div><button class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
-        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><label class="selected-place-main" for="place-title"><span>地點名稱</span><input id="place-title" type="text" maxlength="120" data-filter="placeName" value="${esc(draft.merchantName || draft.location.merchantName || draft.location.label || "")}" aria-label="編輯消費地點名稱"><small class="selected-place-address">${esc(draft.location.address || "正在取得附近地址…")}</small></label><span class="confirmed-tag">已選擇</span><a class="selected-place-map-link" href="${esc(googleMapsSearchUrl(draft.location, draft.merchantName || draft.location.merchantName || draft.location.label, draft.location.address))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a>${state.mapPick ? "" : `<button class="text-link selected-place-edit" data-action="toggleMapPick">調整位置</button>`}</div>` : state.mapPick ? `<div class="location-hint">點擊地圖或拖曳圖釘選擇消費地點。</div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
+        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><label class="selected-place-main" for="place-title"><span>地點名稱</span><input id="place-title" type="text" maxlength="120" data-filter="placeName" value="${esc(draft.merchantName || draft.location.merchantName || draft.location.label || "")}" aria-label="編輯消費地點名稱"><small class="selected-place-address">${esc(draft.location.address || (hasCoordinates(draft.location) ? "地址資訊暫時無法辨識" : "未取得地圖座標；可用名稱搜尋 Google 地圖"))}</small></label><span class="confirmed-tag">${hasCoordinates(draft.location) ? "已確認位置" : "已記錄名稱"}</span><a class="selected-place-map-link" href="${esc(googleMapsSearchUrl(draft.location, draft.merchantName || draft.location.merchantName || draft.location.label, draft.location.address))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a>${state.mapPick ? "" : `<button class="text-link selected-place-edit" data-action="toggleMapPick">調整位置</button>`}</div>` : state.mapPick ? `<div class="location-hint">點擊地圖或拖曳圖釘選擇消費地點。</div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
         ${state.locationHint ? `<div class="location-hint">${esc(state.locationHint)}</div>` : ""}
         ${state.manualSearch ? `<div class="manual-place-search"><label for="place-query" class="visually-hidden">搜尋商家</label><div class="search-control"><span>⌕</span><input id="place-query" type="search" placeholder="輸入商家或地址" value="${esc(state.placeQuery || "")}" data-filter="placeQuery"><button data-action="searchPlaces">搜尋</button></div></div>` : ""}
-        ${state.placeResults.length ? `<div class="place-suggestions" role="list" aria-label="地點建議">${state.placeResults.map(placeSuggestionRow).join("")}</div>` : ""}
+        ${state.manualSearch && state.placeQuery?.trim() ? `<div class="place-suggestions" role="list" aria-label="地點建議">${state.placeResults.map(placeSuggestionRow).join("")}${customPlaceSuggestionRow(state.placeQuery)}</div>` : ""}
         ${state.mapPick ? `<div class="map-pick-panel"><div class="map-pick-heading"><span>調整消費地點</span><small>點擊地圖或拖曳圖釘</small></div>${leafletMapCanvas("picker", "place-picker-map", "點擊地圖或拖曳圖釘調整消費地點")}<p>點擊地圖或拖曳中心圖釘微調位置，確認後才會加入這筆消費。</p><div class="map-pick-actions"><span>${esc(draft.location?.label || "點擊地圖選擇地點")}${draft.location?.address ? ` · ${esc(draft.location.address)}` : ""}</span><button type="button" class="button button-primary" data-action="confirmMapPick" ${hasCoordinates(draft.location) && !state.locationLookupPending ? "" : "disabled"}>使用此地點</button><button type="button" class="button button-outline" data-action="cancelMapPick">收起地圖</button></div></div>` : ""}
       </div>
       <div class="form-field note-field"><div class="label-with-count"><label for="expense-note">備註 <span class="optional-mark">選填</span></label><small>${(draft.note || "").length} / 500</small></div><textarea id="expense-note" name="note" rows="3" placeholder="留下一點補充說明⋯">${esc(draft.note || "")}</textarea>${errors.note ? `<span class="field-error" role="alert">${esc(errors.note)}</span>` : ""}</div>
@@ -812,7 +819,7 @@ async function saveCurrent() {
   if (Object.keys(errors).length) { state.draft = draft; state.formErrors = errors; render({ restoreFocus: false }); root.querySelector("#expense-amount")?.focus(); return; }
   const now = new Date().toISOString();
   const document = { ...draft, amount: Number(draft.amount), currency: "TWD", occurredAt, merchantName: draft.location?.confirmed ? (draft.location.merchantName || draft.merchantName || null) : (draft.merchantName || null),
-    location: draft.location?.confirmed ? draft.location : null, placeId: draft.location?.confirmed ? (draft.location.placeId || null) : null,
+    location: draft.location?.confirmed && hasCoordinates(draft.location) ? draft.location : null, placeId: draft.location?.confirmed && hasCoordinates(draft.location) ? (draft.location.placeId || null) : null,
     note: draft.note || "", updatedAt: now, createdAt: draft.createdAt || now };
   if (draft.id) state.data.expenses = state.data.expenses.map((expense) => expense.id === draft.id ? document : expense);
   else state.data.expenses.push({ ...document, id: `exp-${crypto.randomUUID()}` });
@@ -896,9 +903,19 @@ async function activateAction(action, target) {
       if (!query) { state.locationHint = "請輸入商家名稱或地址。"; render({ restoreFocus: false }); break; }
       state.locationHint = "正在搜尋 OpenStreetMap 地點⋯"; render({ restoreFocus: false });
       try {
-        state.placeResults = await searchPlaces(query, state.currentLocation || state.mapCenter || { lat: 25.033, lng: 121.5654 });
-        state.locationHint = state.placeResults.length ? "選取地點後才會確認並保存。" : "找不到符合的地點；你可以改用地圖選點或略過地點。";
+        state.placeResults = await searchPlaces(query);
+        state.locationHint = state.placeResults.length ? "選取地點後才會確認並保存；也可使用清單底部的自訂地點備案。" : "找不到開源地圖地點；可使用清單底部的自訂地點備案。";
       } catch (error) { state.placeResults = []; state.locationHint = error.message; }
+      render({ restoreFocus: false }); break;
+    }
+    case "confirmCustomPlace": {
+      const placeName = String(target.dataset.query || state.placeQuery || "").trim();
+      if (!placeName || !state.draft) break;
+      state.draft.location = { label: placeName, merchantName: placeName, address: "", placeId: null, confirmed: true };
+      state.draft.merchantName = placeName;
+      state.draft.placeId = null;
+      state.placeResults = []; state.manualSearch = false; state.mapPick = false; state.mapPickOriginal = null; state.mapPickAutoName = false; state.locationLookupPending = false;
+      state.locationHint = "已建立自訂地點名稱；尚無地圖座標，仍可用此名稱開啟 Google 地圖搜尋。";
       render({ restoreFocus: false }); break;
     }
     case "confirmPlace": {
@@ -916,7 +933,7 @@ async function activateAction(action, target) {
       state.mapPickAutoName = false;
       state.locationLookupPending = false;
       state.placeResults = [];
-      state.mapCenter = state.draft.location || state.currentLocation || state.mapCenter;
+      state.mapCenter = hasCoordinates(state.draft.location) ? state.draft.location : state.currentLocation || state.mapCenter;
       state.locationHint = "";
       render({ restoreFocus: false });
       break;

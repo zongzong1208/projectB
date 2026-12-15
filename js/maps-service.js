@@ -100,23 +100,15 @@ export async function findNearbyPlaces(center, radius = 1400) {
     .slice(0, 12);
 }
 
-export async function searchPlaces(query, biasCenter) {
+export async function searchPlaces(query) {
   const text = String(query || "").trim();
   if (!text) return [];
   const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "8", addressdetails: "1", countrycodes: "tw", "accept-language": "zh-TW" });
-  if (biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)) {
-    const latPad = 0.3;
-    const lngPad = 0.35;
-    params.set("viewbox", `${biasCenter.lng - lngPad},${biasCenter.lat + latPad},${biasCenter.lng + lngPad},${biasCenter.lat - latPad}`);
-  }
   const result = await schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/search?${params}`));
-  const places = (Array.isArray(result) ? result : [])
+  return (Array.isArray(result) ? result : [])
     .filter((place) => !place.address?.country_code || place.address.country_code.toLowerCase() === "tw")
     .map(normalizeNominatimPlace)
     .filter(Boolean);
-  return biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)
-    ? places.sort((a, b) => distanceMeters(biasCenter, a) - distanceMeters(biasCenter, b))
-    : places;
 }
 
 export function reverseGeocode(location) {
@@ -139,11 +131,16 @@ function compactTaiwanAddress(address = {}) {
 }
 
 export function googleMapsSearchUrl(location, placeName = "", address = "") {
-  const lat = Number(location?.lat);
-  const lng = Number(location?.lng);
+  const rawLat = location?.lat;
+  const rawLng = location?.lng;
+  const hasCoordinates = rawLat !== null && rawLat !== undefined && rawLat !== ""
+    && rawLng !== null && rawLng !== undefined && rawLng !== ""
+    && Number.isFinite(Number(rawLat)) && Number.isFinite(Number(rawLng));
+  const lat = hasCoordinates ? Number(rawLat) : NaN;
+  const lng = hasCoordinates ? Number(rawLng) : NaN;
   const name = String(placeName || location?.merchantName || location?.label || "").trim();
   const fullAddress = String(address || location?.address || "").trim();
-  const query = [name, fullAddress].filter(Boolean).join(" ");
+  const query = [fullAddress, name].filter(Boolean).join(" ");
   if (query) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
