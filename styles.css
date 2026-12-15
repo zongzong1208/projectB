@@ -809,7 +809,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .mobile-nav { padding-right: 3px; padding-left: 3px; }
   .mobile-nav .nav-item { width: 100%; font-size: 9.8px; }
   .mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .mobile-add { width: 108px; height: 39px; padding: 0 3px; gap: 2px; font-size: 9.8px; }
+  .mobile-add { width: 48px; height: 48px; min-width: 48px; }
   .mobile-add-icon { font-size: 17px; }
   .movement-stat-card { padding: 8px; }
   .movement-stat-card strong { font-size: 19.5px; }
