@@ -5,15 +5,15 @@ import {
 } from "./domain.js?v=20261215v";
 import { mockService } from "./mock-service.js?v=20261215w";
 import {
-  findNearbyPlaces, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
-} from "./maps-service.js?v=20261215z";
+  findNearbyPlaces, geocodePlaceName, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
+} from "./maps-service.js?v=20261215ae";
 
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
 const state = {
   user: null, users: [], data: null, view: "dashboard", period: "month", customStart: "", customEnd: "",
   expenseFilters: { query: "", categoryId: "", start: "", end: "" }, movementFilters: { type: "all", start: "", end: "" },
-  modal: null, draft: null, placeResults: [], googleMapKeyword: "", googleMapPreviewTimer: null, accountMenu: false,
+  modal: null, draft: null, placeResults: [], googleMapKeyword: "", googleMapSource: "item", googleMapPreviewTimer: null, accountMenu: false, savingExpense: false,
   currentLocation: null, mapCenter: null, selectedRouteId: null, leafletMaps: [],
   activeTrack: null, trackSummary: null, toastTimer: null,
   trackingWatchId: null, lastTrackRenderAt: 0,
@@ -300,7 +300,7 @@ function mapView() {
   const grouped = new Map();
   records.forEach((expense) => {
     const key = `${expense.location.lat.toFixed(4)}:${expense.location.lng.toFixed(4)}`;
-    if (!grouped.has(key)) grouped.set(key, { location: expense.location, id: expense.id, merchantName: expense.merchantName, count: 0, total: 0, items: [] });
+    if (!grouped.has(key)) grouped.set(key, { location: expense.location, id: expense.id, merchantName: expense.location.merchantName || expense.location.label || expense.merchantName, count: 0, total: 0, items: [] });
     const group = grouped.get(key); group.count += 1; group.total += expense.amount; group.items.push(expense);
   });
   const markers = [...grouped.values()];
@@ -450,19 +450,18 @@ function googleMapsEmbedUrl(keyword) {
 function googlePlacePreview(keyword) {
   const query = String(keyword || "").trim();
   const googleMapsUrl = query ? googleMapsSearchUrl({ label: query }, query) : "https://www.google.com/maps";
-  return `<section class="google-place-preview"><div class="google-place-preview-heading"><span>Google 地圖預覽</span><small>輸入項目名稱或地點關鍵字即可更新</small></div><div class="google-place-frame"><iframe id="expense-google-map-preview" title="Google 地圖地點預覽" src="${query ? esc(googleMapsEmbedUrl(query)) : "about:blank"}" data-query="${esc(query)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen ${query ? "" : "hidden"}></iframe><div class="google-place-empty" data-google-map-empty ${query ? "hidden" : ""}>輸入項目名稱或地點搜尋字，顯示 Google 地圖預覽。</div></div><div class="google-place-actions"><button type="button" class="button button-primary" data-action="confirmGooglePlace" ${query ? "" : "disabled"}>使用此地點</button><a id="expense-google-map-external" class="text-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" ${query ? "" : "hidden"}>在 Google 地圖中開啟 ↗</a></div></section>`;
+  return `<section class="google-place-preview"><div class="google-place-preview-heading"><span>Google 地圖預覽</span><small>輸入項目名稱或地點關鍵字即可更新</small></div><div class="google-place-frame"><iframe id="expense-google-map-preview" title="Google 地圖地點預覽" src="${query ? esc(googleMapsEmbedUrl(query)) : "about:blank"}" data-query="${esc(query)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen ${query ? "" : "hidden"}></iframe></div><div class="google-place-actions"><button type="button" class="button button-primary" data-action="confirmGooglePlace" ${query ? "" : "disabled"}>使用此地點</button><a id="expense-google-map-external" class="text-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" ${query ? "" : "hidden"}>在 Google 地圖中開啟 ↗</a></div></section>`;
 }
 
-function updateGoogleMapPreview(keyword) {
+function updateGoogleMapPreview(keyword, { immediate = false, source = "" } = {}) {
   const query = String(keyword || "").trim();
   state.googleMapKeyword = query;
+  if (source) state.googleMapSource = source;
   clearTimeout(state.googleMapPreviewTimer);
   const frame = root.querySelector("#expense-google-map-preview");
-  const empty = root.querySelector("[data-google-map-empty]");
   const confirmButton = root.querySelector('[data-action="confirmGooglePlace"]');
   const externalLink = root.querySelector("#expense-google-map-external");
   if (frame) frame.hidden = !query;
-  if (empty) empty.hidden = Boolean(query);
   if (confirmButton) confirmButton.disabled = !query;
   if (externalLink) {
     externalLink.href = query ? googleMapsSearchUrl({ label: query }, query) : "https://www.google.com/maps";
@@ -478,11 +477,13 @@ function updateGoogleMapPreview(keyword) {
     customGoogleLink.href = query ? googleMapsSearchUrl({ label: query }, query) : "https://www.google.com/maps";
     customGoogleLink.textContent = `在 Google 地圖搜尋「${query}」 ↗`;
   }
-  state.googleMapPreviewTimer = setTimeout(() => {
+  const updateFrame = () => {
     if (!frame) return;
     const nextUrl = query ? googleMapsEmbedUrl(query) : "about:blank";
     if (frame.dataset.query !== query) { frame.dataset.query = query; frame.src = nextUrl; }
-  }, 400);
+  };
+  if (immediate) updateFrame();
+  else state.googleMapPreviewTimer = setTimeout(updateFrame, 500);
 }
 
 function expenseModal() {
@@ -490,7 +491,7 @@ function expenseModal() {
   const edit = Boolean(draft.id);
   const errors = state.formErrors || {};
   const selectedPlace = draft.location?.confirmed;
-  const suggestedServices = state.data.profile.locationAssistEnabled ? `<button class="button button-outline" data-action="locatePlaces">⌖ 尋找附近地點</button>` : `<span class="disabled-hint">定位輔助已關閉，可使用手動搜尋。</span>`;
+  const suggestedServices = state.data.profile.locationAssistEnabled ? `<button type="button" class="button button-outline" data-action="locatePlaces">⌖ 尋找附近地點</button>` : `<span class="disabled-hint">定位輔助已關閉，可使用手動搜尋。</span>`;
   return `<div class="modal-backdrop" data-action="closeModal"><section class="modal expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-title" data-stop-click>
     <div class="modal-heading"><div><h2 id="expense-title">${edit ? "編輯消費紀錄" : "新增消費"}</h2><p>${edit ? "更新消費明細。" : "輸入金額與分類；地點可稍後設定。"}</p></div>${button("×", "closeModal", "icon-button")}</div>
     <form id="expense-form" novalidate>
@@ -498,15 +499,15 @@ function expenseModal() {
       <div class="form-field"><label for="expense-date">消費日期 <span class="required-mark">*</span></label><input id="expense-date" name="occurredAt" type="date" value="${esc(draft.occurredAt ? inputDateValue(new Date(draft.occurredAt)) : inputDateValue())}" required>${errors.occurredAt ? `<span class="field-error" role="alert">${esc(errors.occurredAt)}</span>` : ""}</div>
       <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
       <div class="form-field merchant-field"><label for="expense-merchant">項目名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：午餐、捷運月票" value="${esc(draft.merchantName || "")}"></div>
-      <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>輸入名稱可預覽 Google 地圖；有座標的地點會顯示在消費地圖。</small></div><button class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
-        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><label class="selected-place-main" for="place-title"><span>地點名稱</span><input id="place-title" type="text" maxlength="120" data-filter="placeName" value="${esc(draft.merchantName || draft.location.merchantName || draft.location.label || "")}" aria-label="編輯消費地點名稱"><small class="selected-place-address">${esc(draft.location.address || (hasCoordinates(draft.location) ? "地址資訊暫時無法辨識" : "未取得地圖座標；可用名稱搜尋 Google 地圖"))}</small></label><span class="confirmed-tag">${hasCoordinates(draft.location) ? "已確認位置" : "已記錄名稱"}</span><a class="selected-place-map-link" href="${esc(googleMapsSearchUrl(draft.location, draft.merchantName || draft.location.merchantName || draft.location.label, draft.location.address))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a><button class="text-link selected-place-edit" data-action="toggleManualSearch">重新搜尋</button></div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button></div>`}
+      <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>輸入名稱可預覽 Google 地圖；有座標的地點會顯示在消費地圖。</small></div><button type="button" class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
+        ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><label class="selected-place-main" for="place-title"><span>地點名稱</span><input id="place-title" type="text" maxlength="120" data-filter="placeName" value="${esc(draft.locationName || draft.location.merchantName || draft.location.label || "")}" aria-label="編輯消費地點名稱"><small class="selected-place-address">${esc(draft.location.address || (hasCoordinates(draft.location) ? "地址資訊暫時無法辨識" : "儲存時會自動搜尋店家座標"))}</small></label><span class="confirmed-tag">已確認地點：${esc(draft.locationName || draft.location.merchantName || draft.location.label || "")}</span><button type="button" class="text-link selected-place-edit" data-action="toggleManualSearch">重新搜尋</button></div>` : `<div class="location-actions">${suggestedServices}<button type="button" class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button></div>`}
         ${state.locationHint ? `<div class="location-hint">${esc(state.locationHint)}</div>` : ""}
-        ${state.manualSearch ? `<div class="manual-place-search"><label for="place-query" class="visually-hidden">搜尋商家</label><div class="search-control"><span>⌕</span><input id="place-query" type="search" placeholder="輸入商家或地址" value="${esc(state.placeQuery || "")}" data-filter="placeQuery"><button data-action="searchPlaces">搜尋</button></div></div>` : ""}
+        ${state.manualSearch ? `<div class="manual-place-search"><label for="place-query" class="visually-hidden">搜尋商家</label><div class="search-control"><span>⌕</span><input id="place-query" type="search" placeholder="輸入商家或地址" value="${esc(state.placeQuery || "")}" data-filter="placeQuery"><button type="button" data-action="searchPlaces">搜尋</button></div></div>` : ""}
         ${(state.placeResults.length || (state.manualSearch && state.placeQuery?.trim())) ? `<div class="place-suggestions" role="list" aria-label="地點建議">${state.placeResults.map(placeSuggestionRow).join("")}${state.placeQuery?.trim() ? customPlaceSuggestionRow(state.placeQuery) : ""}</div>` : ""}
         ${googlePlacePreview(state.googleMapKeyword)}
       </div>
       <div class="form-field note-field"><div class="label-with-count"><label for="expense-note">備註 <span class="optional-mark">選填</span></label><small>${(draft.note || "").length} / 500</small></div><textarea id="expense-note" name="note" rows="3" placeholder="留下一點補充說明⋯">${esc(draft.note || "")}</textarea>${errors.note ? `<span class="field-error" role="alert">${esc(errors.note)}</span>` : ""}</div>
-      <div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${edit ? "儲存變更" : "儲存消費"} <span>→</span></button></div>
+      <div class="modal-footer"><button type="button" class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${edit ? "儲存變更" : "儲存消費"} <span>→</span></button></div>
     </form>
     <div class="mock-service-note"><span>ⓘ</span> 裝置定位只會在你按下按鈕後啟動；地圖與 OpenStreetMap 地點搜尋無需 API 金鑰，請遵守公共服務的合理使用限制。</div>
   </section></div>`;
@@ -753,7 +754,47 @@ async function syncFirebaseUser(firebaseUser) {
 }
 
 function emptyExpenseDraft(expense = null) {
-  return expense ? structuredClone(expense) : { id: null, amount: "", currency: "TWD", occurredAt: inputDateValue(), categoryId: activeCategories()[0]?.id || "", merchantName: "", placeId: null, location: null, note: "" };
+  if (!expense) return { id: null, amount: "", currency: "TWD", occurredAt: inputDateValue(), categoryId: activeCategories()[0]?.id || "", merchantName: "", locationName: "", locationGeocodedName: "", placeId: null, location: null, note: "" };
+  const draft = structuredClone(expense);
+  draft.locationName = draft.location?.merchantName || draft.location?.label || "";
+  draft.locationGeocodedName = draft.locationName;
+  return draft;
+}
+
+function fallbackLocationCoordinates(expenseId, placeName) {
+  if (hasCoordinates(state.currentLocation)) return {
+    lat: state.currentLocation.lat,
+    lng: state.currentLocation.lng,
+    address: "目前定位附近（未找到店家座標）",
+  };
+  const seedText = `${expenseId}:${placeName}`;
+  let seed = 2166136261;
+  for (const character of seedText) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+  const latOffset = ((seed & 0xffff) / 0xffff - 0.5) * 0.0004;
+  const lngOffset = (((seed >>> 16) & 0xffff) / 0xffff - 0.5) * 0.0004;
+  return { lat: 25.033 + latOffset, lng: 121.5654 + lngOffset, address: "估算位置（未找到店家座標）" };
+}
+
+async function ensureExpenseLocationCoordinates(draft, expenseId) {
+  const locationName = String(draft.locationName || draft.location?.merchantName || draft.location?.label || "").trim();
+  if (!draft.location?.confirmed || !locationName) return;
+  const location = draft.location;
+  const nameNeedsGeocoding = draft.locationGeocodedName !== locationName;
+  if (hasCoordinates(location) && !nameNeedsGeocoding) return;
+  let resolved = null;
+  try { resolved = await geocodePlaceName(locationName); } catch { /* Nominatim 暫時不可用時改用明確標示的備援位置。 */ }
+  if (resolved && hasCoordinates(resolved)) {
+    Object.assign(location, { lat: resolved.lat, lng: resolved.lng, address: resolved.address || location.address || "" });
+    location.placeId ||= resolved.placeId || null;
+  } else {
+    const fallback = fallbackLocationCoordinates(expenseId, locationName);
+    Object.assign(location, { lat: fallback.lat, lng: fallback.lng, address: fallback.address });
+  }
+  location.merchantName = locationName;
+  location.label = locationName;
+  location.confirmed = true;
+  draft.locationName = locationName;
+  draft.locationGeocodedName = locationName;
 }
 function openExpense(expense = null) {
   state.draft = emptyExpenseDraft(expense);
@@ -764,6 +805,7 @@ function openExpense(expense = null) {
   state.googleMapKeyword = state.draft.location?.confirmed
     ? [state.draft.location.address, state.draft.location.merchantName || state.draft.location.label].filter(Boolean).join(" ")
     : state.draft.merchantName || "";
+  state.googleMapSource = state.draft.location?.confirmed ? "location" : "item";
   state.placeResults = [];
   state.locationHint = "";
   state.manualSearch = false;
@@ -773,6 +815,7 @@ function openExpense(expense = null) {
 }
 
 async function saveCurrent() {
+  if (state.savingExpense) return;
   const form = root.querySelector("#expense-form");
   const values = new FormData(form);
   const draft = { ...state.draft,
@@ -784,16 +827,34 @@ async function saveCurrent() {
   const category = categoryFor(draft.categoryId);
   if (category && !category.isActive && !state.data.expenses.some((expense) => expense.id === draft.id && expense.categoryId === category.id)) errors.categoryId = "請選擇使用中的分類。";
   if (Object.keys(errors).length) { state.draft = draft; state.formErrors = errors; render({ restoreFocus: false }); root.querySelector("#expense-amount")?.focus(); return; }
-  const now = new Date().toISOString();
-  const document = { ...draft, amount: Number(draft.amount), currency: "TWD", occurredAt, merchantName: draft.location?.confirmed ? (draft.location.merchantName || draft.merchantName || null) : (draft.merchantName || null),
-    location: draft.location?.confirmed && hasCoordinates(draft.location) ? draft.location : null, placeId: draft.location?.confirmed && hasCoordinates(draft.location) ? (draft.location.placeId || null) : null,
-    note: draft.note || "", updatedAt: now, createdAt: draft.createdAt || now };
-  if (draft.id) state.data.expenses = state.data.expenses.map((expense) => expense.id === draft.id ? document : expense);
-  else state.data.expenses.push({ ...document, id: `exp-${crypto.randomUUID()}` });
-  if (!await persistData()) return;
-  state.modal = null; state.draft = null;
-  toast(draft.id ? "消費紀錄已更新，分析資料已重新計算。" : "消費已儲存，首頁與分析資料已更新。");
-  render({ restoreFocus: false });
+  state.savingExpense = true;
+  const expenseId = draft.id || `exp-${crypto.randomUUID()}`;
+  if (draft.location?.confirmed && (draft.locationName || draft.location.merchantName || draft.location.label)) {
+    state.draft = draft;
+    state.locationHint = "正在確認地點座標⋯";
+    render({ restoreFocus: false });
+  }
+  try {
+    await ensureExpenseLocationCoordinates(draft, expenseId);
+    const now = new Date().toISOString();
+    const { locationName, locationGeocodedName, ...persistableDraft } = draft;
+    const confirmedLocation = draft.location?.confirmed && hasCoordinates(draft.location) ? {
+      lat: Number(draft.location.lat), lng: Number(draft.location.lng), label: locationName || draft.location.label || "已確認地點",
+      address: draft.location.address || "", confirmed: true, merchantName: locationName || draft.location.merchantName || null,
+      placeId: draft.location.placeId || null,
+    } : null;
+    const document = { ...persistableDraft, id: expenseId, amount: Number(draft.amount), currency: "TWD", occurredAt, merchantName: draft.merchantName || null,
+      location: confirmedLocation, placeId: confirmedLocation?.placeId || null,
+      note: draft.note || "", updatedAt: now, createdAt: draft.createdAt || now };
+    if (draft.id) state.data.expenses = state.data.expenses.map((expense) => expense.id === draft.id ? document : expense);
+    else state.data.expenses.push(document);
+    if (!await persistData()) return;
+    state.modal = null; state.draft = null;
+    toast(draft.id ? "消費紀錄已更新，分析資料已重新計算。" : "消費已儲存，首頁與分析資料已更新。");
+    render({ restoreFocus: false });
+  } finally {
+    state.savingExpense = false;
+  }
 }
 
 async function updateStateAndRender(message, type = "success") {
@@ -864,7 +925,8 @@ async function activateAction(action, target) {
     }
     case "toggleManualSearch": state.manualSearch = !state.manualSearch; state.placeResults = []; state.placeQuery = ""; state.locationHint = ""; render({ restoreFocus: false }); break;
     case "searchPlaces": {
-      const query = (state.placeQuery || "").trim();
+      const query = String(state.placeQuery || root.querySelector("#expense-merchant")?.value || "").trim();
+      updateGoogleMapPreview(query, { immediate: true, source: "search" });
       if (!query) { state.locationHint = "請輸入商家名稱或地址。"; render({ restoreFocus: false }); break; }
       state.locationHint = "正在搜尋 OpenStreetMap 地點⋯"; render({ restoreFocus: false });
       try {
@@ -877,39 +939,46 @@ async function activateAction(action, target) {
       const placeName = String(target.dataset.query || state.placeQuery || "").trim();
       if (!placeName || !state.draft) break;
       state.draft.location = { label: placeName, merchantName: placeName, address: "", placeId: null, confirmed: true };
-      state.draft.merchantName = placeName;
+      state.draft.locationName = placeName;
+      state.draft.locationGeocodedName = "";
       state.draft.placeId = null;
       state.googleMapKeyword = placeName;
+      state.googleMapSource = "location";
       state.placeResults = []; state.manualSearch = false; state.placeQuery = "";
-      state.locationHint = "已建立自訂地點名稱；尚無地圖座標，仍可用此名稱開啟 Google 地圖搜尋。";
+      state.locationHint = "已確認地點名稱；儲存時會自動搜尋座標並同步到消費地圖。";
       render({ restoreFocus: false }); break;
     }
     case "confirmGooglePlace": {
       const previewKeyword = String(state.googleMapKeyword || "").trim();
       if (!previewKeyword || !state.draft) break;
-      const currentLocation = state.draft.location;
-      let placeName = previewKeyword;
-      if (hasCoordinates(currentLocation) && !state.manualSearch) {
-        placeName = currentLocation.merchantName || currentLocation.label || placeName;
-        currentLocation.confirmed = true;
+      const selectedLocation = state.draft.location;
+      const preserveCoordinates = hasCoordinates(selectedLocation) && state.googleMapSource === "location" && state.draft.locationName;
+      const placeName = preserveCoordinates ? state.draft.locationName : previewKeyword;
+      if (preserveCoordinates) {
+        selectedLocation.confirmed = true;
       } else {
         state.draft.location = { label: placeName, merchantName: placeName, address: "", placeId: null, confirmed: true };
+        state.draft.locationGeocodedName = "";
       }
-      state.draft.merchantName = placeName;
+      state.draft.locationName = placeName;
       state.draft.placeId = state.draft.location?.placeId || null;
       state.placeResults = []; state.manualSearch = false; state.placeQuery = "";
-      state.locationHint = hasCoordinates(state.draft.location) ? "已套用此地點名稱並保留座標。" : "已使用此搜尋名稱；未取得座標，儲存後不會在地圖放置圖釘。";
+      state.googleMapSource = "location";
+      state.locationHint = "已確認地點名稱；儲存時會自動搜尋座標並同步到消費地圖。";
       render({ restoreFocus: false }); break;
     }
     case "confirmPlace": {
       const place = state.placeResults[Number(target.dataset.index)]; if (!place) break;
       const mappedCategory = suggestedCategory(state.data.categories, place.categoryName);
       state.draft.location = { lat: place.lat, lng: place.lng, label: place.merchantName, address: place.address, merchantName: place.merchantName, placeId: place.placeId, confirmed: true };
-      state.draft.merchantName = place.merchantName; if (mappedCategory) state.draft.categoryId = mappedCategory.id;
+      state.draft.locationName = place.merchantName;
+      state.draft.locationGeocodedName = place.merchantName;
+      if (mappedCategory) state.draft.categoryId = mappedCategory.id;
       state.googleMapKeyword = [place.address, place.merchantName].filter(Boolean).join(" ");
+      state.googleMapSource = "location";
       state.placeResults = []; state.manualSearch = false; state.placeQuery = ""; state.locationHint = "商家與分類已建議；你仍可在儲存前修改名稱與分類。"; render({ restoreFocus: false }); break;
     }
-    case "clearPlace": state.draft.location = null; state.draft.placeId = null; state.googleMapKeyword = state.draft.merchantName || ""; state.locationHint = "已移除確認地點；這筆消費仍可照常儲存。"; render({ restoreFocus: false }); break;
+    case "clearPlace": state.draft.location = null; state.draft.locationName = ""; state.draft.locationGeocodedName = ""; state.draft.placeId = null; state.googleMapKeyword = state.draft.merchantName || ""; state.googleMapSource = "item"; state.locationHint = "已移除確認地點；這筆消費仍可照常儲存。"; render({ restoreFocus: false }); break;
     case "selectMapMarker": state.selectedMapId = target.dataset.id; render({ restoreFocus: false }); break;
     case "viewRoute": state.selectedRouteId = target.dataset.id; render({ restoreFocus: false }); root.querySelector(".saved-route-map")?.scrollIntoView({ behavior: "smooth", block: "center" }); break;
     case "clearRouteSelection": state.selectedRouteId = null; render({ restoreFocus: false }); break;
@@ -1130,13 +1199,7 @@ root.addEventListener("input", (event) => {
   const target = event.target;
   if (target.id === "expense-merchant" && state.draft) {
     state.draft.merchantName = target.value;
-    if (state.draft.location) {
-      state.draft.location.merchantName = target.value.trim() || null;
-      state.draft.location.label = target.value.trim() || state.draft.location.address || "已選取地點";
-    }
-    const placeTitle = root.querySelector('[data-filter="placeName"]');
-    if (placeTitle) placeTitle.value = target.value;
-    updateGoogleMapPreview([state.draft.location?.address, target.value].filter(Boolean).join(" "));
+    updateGoogleMapPreview(target.value || state.placeQuery || "", { source: "item" });
   }
   if (target.id === "expense-note") {
     const count = root.querySelector(".label-with-count small");
@@ -1147,17 +1210,17 @@ root.addEventListener("input", (event) => {
   if (target.dataset.filter === "customEnd") { state.customEnd = target.value; render(); }
   if (target.dataset.filter === "placeQuery") {
     state.placeQuery = target.value;
-    updateGoogleMapPreview(target.value);
+    updateGoogleMapPreview(target.value || root.querySelector("#expense-merchant")?.value || "", { source: "search" });
   }
   if (target.dataset.filter === "placeName" && state.draft) {
-    state.draft.merchantName = target.value;
+    state.draft.locationName = target.value.trim();
     if (state.draft.location) {
       state.draft.location.merchantName = target.value.trim() || null;
       state.draft.location.label = target.value.trim() || state.draft.location.address || "已選取地點";
     }
-    const itemNameInput = root.querySelector("#expense-merchant");
-    if (itemNameInput) itemNameInput.value = target.value;
-    updateGoogleMapPreview([state.draft.location?.address, target.value].filter(Boolean).join(" "));
+    const confirmedTag = root.querySelector(".confirmed-tag");
+    if (confirmedTag) confirmedTag.textContent = `已確認地點：${state.draft.locationName}`;
+    updateGoogleMapPreview([state.draft.location?.address, target.value].filter(Boolean).join(" "), { source: "location" });
   }
 });
 

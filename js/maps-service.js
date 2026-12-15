@@ -111,6 +111,16 @@ export async function searchPlaces(query) {
     .filter(Boolean);
 }
 
+export async function geocodePlaceName(placeName) {
+  const text = String(placeName || "").trim();
+  if (!text) return null;
+  const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "1", addressdetails: "1", countrycodes: "tw", "accept-language": "zh-TW" });
+  const result = await schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/search?${params}`));
+  const place = (Array.isArray(result) ? result : [])
+    .find((item) => !item.address?.country_code || item.address.country_code.toLowerCase() === "tw");
+  return place ? normalizeNominatimPlace(place) : null;
+}
+
 function compactTaiwanAddress(address = {}) {
   const city = address.city || address.town || address.county || address.state;
   const district = address.suburb || address.city_district || address.town || address.village;
