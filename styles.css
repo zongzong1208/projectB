@@ -25,7 +25,7 @@
 
 * { box-sizing: border-box; }
 html { min-width: 320px; min-height: 100%; background: var(--canvas); }
-body { min-width: 320px; min-height: 100vh; margin: 0; color: var(--ink); background: var(--canvas); font-variant-numeric: tabular-nums lining-nums; }
+body { min-width: 320px; min-height: 100vh; margin: 0; color: var(--ink); background: var(--canvas); font-weight: 500; font-variant-numeric: tabular-nums lining-nums; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .48; cursor: not-allowed; }
@@ -223,7 +223,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .search-control { display: flex; min-width: 195px; height: 37px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #e7ebe5; border-radius: 8px; color: #92a096; background: #fdfefa; }
 .search-control > span { color: #8e9c91; font-size: 24.7px; line-height: 1; }
 .search-control input { width: 100%; min-width: 0; border: 0; outline: 0; color: #516258; background: transparent; font-size: 14.6px; }
-.search-control kbd { padding: 2px 4px; border: 1px solid #e5e9e3; border-radius: 4px; color: #9da79f; background: #fff; font: 13px 'DM Sans', sans-serif; white-space: nowrap; }
+.search-control kbd { padding: 2px 4px; border: 1px solid #e5e9e3; border-radius: 4px; color: #9da79f; background: #fff; font: 13px 'Zen Maru Gothic', sans-serif; white-space: nowrap; }
 .filter-select, .filter-date { display: flex; height: 37px; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid #e7ebe5; border-radius: 8px; color: #99a29a; background: #fdfefa; font-size: 13px; }
 .filter-select select { max-width: 112px; border: 0; color: #5c6d61; background: transparent; font-size: 14.6px; outline: none; }
 .filter-date input { width: 117px; height: 29px; padding: 0 3px; border: 0; background: transparent; font-size: 14.6px; }
@@ -256,7 +256,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .leaflet-map .leaflet-popup-content { color: #42544a; font-family: inherit; font-size: 13px; line-height: 1.55; }
 .leaflet-map .leaflet-popup-content strong { display: inline-block; margin-bottom: 2px; }
 .ledger-leaflet-icon { background: transparent; border: 0; }
-.ledger-leaflet-pin { display: grid; min-width: 31px; height: 31px; place-items: center; padding: 0 7px; border: 2px solid #fff; border-radius: 50% 50% 50% 4px; color: #fff; background: #19765a; box-shadow: 0 2px 8px #203d2e55; font: 700 13px/1 system-ui, sans-serif; transform: rotate(-45deg); }
+.ledger-leaflet-pin { display: grid; min-width: 31px; height: 31px; place-items: center; padding: 0 7px; border: 2px solid #fff; border-radius: 50% 50% 50% 4px; color: #fff; background: #19765a; box-shadow: 0 2px 8px #203d2e55; font: 700 13px/1 'Zen Maru Gothic', sans-serif; transform: rotate(-45deg); }
 .ledger-leaflet-pin > span { display: inline-block; transform: rotate(45deg); }
 .map-popup-link { display: inline-block; margin-top: 4px; color: #19765a; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .external-map-link { width: fit-content; margin: 7px 0 10px; text-decoration: none; }
@@ -822,4 +822,3 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-
