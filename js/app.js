@@ -1,6 +1,6 @@
 import {
   CATEGORY_COLORS, calculateTrack, dateStartTaipei, displayKm, expenseMetrics, haversineMeters,
-  formatDateTime, inBounds, pad2, parseTaipeiInput, periodBounds,
+  formatDateTime, inBounds, inputDateValue, pad2, parseTaipeiInput, periodBounds,
   safeText, suggestedCategory, taipeiParts, toTaipeiInput, validateExpense, money as formatMoney,
 } from "./domain.js?v=20261204c";
 import { mockService } from "./mock-service.js?v=20261211a";
@@ -192,9 +192,15 @@ function emptyState(icon, title, body, actionLabel = "", action = "") {
 }
 
 function dashboardView() {
-  const bounds = currentBounds();
+  const now = new Date();
+  const bounds = periodBounds(state.period, state.customStart, state.customEnd, now);
   const records = expensesInPeriod(bounds).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const metrics = expenseMetrics(records, state.data.categories);
+  const today = inputDateValue(now);
+  const elapsedBounds = periodBounds("custom", today, today, now);
+  const elapsedEnd = bounds.valid ? Math.min(bounds.end.getTime(), elapsedBounds.end.getTime()) : 0;
+  const elapsedDays = bounds.valid ? Math.max(1, Math.ceil((elapsedEnd - bounds.start.getTime()) / 86400000)) : 1;
+  const averageDaily = Math.round(metrics.total / elapsedDays);
   const budget = currentMonthlyBudget();
   const monthBounds = periodBounds("month", "", "", new Date());
   const monthSpent = state.data.expenses.filter((expense) => inBounds(expense.occurredAt, monthBounds))
@@ -223,9 +229,9 @@ function dashboardView() {
         <span class="hero-card-bottom"><span>${metrics.count} 筆消費紀錄</span><span class="hero-period">${esc(bounds.valid ? bounds.label : "—")}</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
         <span class="hero-orbit orbit-one"></span><span class="hero-orbit orbit-two"></span>
       </button>
-      <button type="button" class="stat-card dashboard-kpi-card" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，平均每筆支出 ${metrics.average} 元">
-        <span class="stat-label"><span class="stat-icon icon-coral">▤</span>平均每筆支出</span>
-        <strong>${money(metrics.average)}</strong><small>依所選期間消費計算</small>
+      <button type="button" class="stat-card dashboard-kpi-card" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，平均每日支出 ${averageDaily} 元">
+        <span class="stat-label"><span class="stat-icon icon-coral">▤</span>平均每日支出</span>
+        <strong>${money(averageDaily)}</strong><small>每日平均花費基準</small>
         <span class="stat-foot"><span>查看消費紀錄</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
       </button>
       <button type="button" class="stat-card dashboard-kpi-card movement-stat" data-action="navigate" data-view="movement" aria-label="查看移動紀錄，共 ${sessions.length} 次">
