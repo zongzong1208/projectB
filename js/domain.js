@@ -33,6 +33,13 @@ export function parseTaipeiInput(value) {
   if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || hour > 23 || minute > 59) return null;
   return new Date(stamp).toISOString();
 }
+export function parseTaipeiDate(value) {
+  if (!value || !/^\d{4}-\d\d-\d\d$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return dateStartTaipei(value).toISOString();
+}
 export function formatDateTime(iso, includeTime = true) {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("zh-TW", {
@@ -84,7 +91,7 @@ export function validateExpense(input) {
   const amount = Number(input.amount);
   if (!String(input.amount ?? "").trim()) errors.amount = "請輸入消費金額。";
   else if (!Number.isInteger(amount) || amount <= 0) errors.amount = "金額需為大於 0 的整數。";
-  if (!input.occurredAt) errors.occurredAt = "請選擇消費時間。";
+  if (!input.occurredAt) errors.occurredAt = "請選擇消費日期。";
   if (!input.categoryId) errors.categoryId = "請選擇分類。";
   if ((input.note || "").length > 500) errors.note = "備註最多 500 個字元。";
   return errors;

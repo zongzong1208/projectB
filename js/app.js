@@ -1,8 +1,8 @@
 import {
   CATEGORY_COLORS, calculateTrack, dateStartTaipei, displayKm, expenseMetrics, haversineMeters,
-  formatDateTime, inBounds, inputDateValue, pad2, parseTaipeiInput, periodBounds,
+  formatDateTime, inBounds, inputDateValue, pad2, parseTaipeiDate, periodBounds,
   safeText, suggestedCategory, taipeiParts, toTaipeiInput, validateExpense, money as formatMoney,
-} from "./domain.js?v=20261204c";
+} from "./domain.js?v=20261215v";
 import { mockService } from "./mock-service.js?v=20261211a";
 import {
   findNearbyPlaces, getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
@@ -68,6 +68,11 @@ const activeCategories = () => state.data.categories.filter((category) => catego
 const currentBounds = () => periodBounds(state.period, state.customStart, state.customEnd);
 const expensesInPeriod = (bounds = currentBounds()) => state.data.expenses.filter((expense) => inBounds(expense.occurredAt, bounds));
 const sessionsInPeriod = (bounds = currentBounds()) => state.data.movementSessions.filter((session) => inBounds(session.startedAt, bounds));
+const newestExpenseFirst = (a, b) => {
+  const dateOrder = inputDateValue(new Date(b.occurredAt)).localeCompare(inputDateValue(new Date(a.occurredAt)));
+  if (dateOrder) return dateOrder;
+  return new Date(b.createdAt || b.occurredAt).getTime() - new Date(a.createdAt || a.occurredAt).getTime();
+};
 const monthlyBudgetKey = () => `life-ledger-monthly-budget-v1:${state.user?.uid || "local"}`;
 function currentMonthlyBudget() {
   try {
@@ -194,7 +199,7 @@ function emptyState(icon, title, body, actionLabel = "", action = "") {
 function dashboardView() {
   const now = new Date();
   const bounds = periodBounds(state.period, state.customStart, state.customEnd, now);
-  const records = expensesInPeriod(bounds).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const records = expensesInPeriod(bounds).sort(newestExpenseFirst);
   const metrics = expenseMetrics(records, state.data.categories);
   const today = inputDateValue(now);
   const elapsedBounds = periodBounds("custom", today, today, now);
@@ -255,7 +260,7 @@ function dashboardView() {
 function expenseRow(expense, compact = false) {
   const category = categoryFor(expense.categoryId);
   const title = expense.merchantName || category?.name || "未命名消費";
-  const date = formatDateTime(expense.occurredAt);
+  const date = formatDateTime(expense.occurredAt, false);
   return `<article class="expense-row ${compact ? "compact-row" : ""}">
     <span class="expense-avatar" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span>
     <div class="expense-row-main"><strong>${esc(title)}</strong><div class="expense-meta">${categoryPill(category)}<span class="expense-date">${date}</span>${expense.location ? `<span class="location-mark">⌖ ${esc(expense.location.label || "已確認地點")}</span>` : ""}</div>${expense.note && !compact ? `<p class="expense-note">${esc(expense.note)}</p>` : ""}</div>
@@ -264,21 +269,21 @@ function expenseRow(expense, compact = false) {
 }
 
 function expensesView() {
-  let records = [...state.data.expenses].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  let records = [...state.data.expenses].sort(newestExpenseFirst);
   const f = state.expenseFilters;
   if (f.query) records = records.filter((expense) => (expense.merchantName || "").toLowerCase().includes(f.query.toLowerCase()));
   if (f.categoryId) records = records.filter((expense) => expense.categoryId === f.categoryId);
   if (f.start) records = records.filter((expense) => new Date(expense.occurredAt) >= dateStartTaipei(f.start));
   if (f.end) { const next = new Date(`${f.end}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1); records = records.filter((expense) => new Date(expense.occurredAt) < new Date(next.getTime() - 8 * 3600000)); }
   const right = `<button class="button button-primary" data-action="newExpense"><span class="button-plus">＋</span> 新增消費</button>`;
-  return `<section>${heading("YOUR SPENDING", "消費紀錄", "依日期、分類或商家篩選消費紀錄。", right)}
-    <div class="filter-panel"><label class="search-control"><span>⌕</span><input type="search" placeholder="搜尋商家名稱" value="${esc(f.query)}" data-filter="expenseQuery" aria-label="搜尋商家名稱"><kbd>⌘ K</kbd></label>
+  return `<section>${heading("YOUR SPENDING", "消費紀錄", "依日期、分類或項目名稱篩選消費紀錄。", right)}
+    <div class="filter-panel"><label class="search-control"><span>⌕</span><input type="search" placeholder="搜尋項目名稱" value="${esc(f.query)}" data-filter="expenseQuery" aria-label="搜尋項目名稱"><kbd>⌘ K</kbd></label>
       <label class="filter-select"><span>分類</span><select data-filter="expenseCategory"><option value="">所有分類</option>${state.data.categories.map((category) => `<option value="${esc(category.id)}" ${f.categoryId === category.id ? "selected" : ""}>${esc(category.name)}${category.isActive ? "" : "（已封存）"}</option>`).join("")}</select></label>
       <label class="filter-date"><span>從</span><input type="date" data-filter="expenseStart" value="${esc(f.start)}" aria-label="開始日期"></label><span class="filter-separator">—</span><label class="filter-date"><span>至</span><input type="date" data-filter="expenseEnd" value="${esc(f.end)}" aria-label="結束日期"></label>
       ${f.query || f.categoryId || f.start || f.end ? button("清除篩選", "clearExpenseFilters", "text-link clear-filters") : ""}
     </div>
-    <div class="record-summary"><span><strong>${records.length}</strong> 筆紀錄</span><span>依消費時間由新至舊排序</span></div>
-    <section class="record-list panel">${records.length ? records.map((expense) => expenseRow(expense)).join("") : emptyState("▤", "找不到符合條件的紀錄", "調整日期、分類或商家名稱篩選，也可以新增一筆消費。", "新增消費", "newExpense")}</section>
+    <div class="record-summary"><span><strong>${records.length}</strong> 筆紀錄</span><span>依消費日期排序，同日依建立時間排列</span></div>
+    <section class="record-list panel">${records.length ? records.map((expense) => expenseRow(expense)).join("") : emptyState("▤", "找不到符合條件的紀錄", "調整日期、分類或項目名稱篩選，也可以新增一筆消費。", "新增消費", "newExpense")}</section>
   </section>`;
 }
 
@@ -306,7 +311,7 @@ function mapView() {
     <div class="map-toolbar">${periodControl("map-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
     <div class="map-summary-strip"><div><span class="summary-pin">⌖</span><span><strong>${markers.length}</strong> 個地點</span></div><div><span class="summary-spend">${money(total)}</span><small>期間支出（含未指定地點）</small></div><div><strong>${records.length}</strong><small>筆已確認地點消費</small></div></div>
     <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${leafletMapCanvas("expenses", "expense-map", "已確認消費地點的 OpenStreetMap")}</div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>地圖資料 © OpenStreetMap contributors · 相同座標會合併</span></div></section>
-      <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">地點資訊</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><a class="button button-outline external-map-link" href="${esc(googleMapsSearchUrl(selected.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">已記錄地點</span><h2>選擇一個標記</h2><p>點選地圖上的標記，或開啟外部地圖查看位置。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<div class="place-list-item"><button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button><a href="${esc(googleMapsSearchUrl(marker.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a></div>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認座標的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
+      <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">地點資訊</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt, false)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><a class="button button-outline external-map-link" href="${esc(googleMapsSearchUrl(selected.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">已記錄地點</span><h2>選擇一個標記</h2><p>點選地圖上的標記，或開啟外部地圖查看位置。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<div class="place-list-item"><button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button><a href="${esc(googleMapsSearchUrl(marker.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a></div>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認座標的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
     </div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看地圖。</div>` : ""}
   </section>`;
@@ -440,9 +445,9 @@ function expenseModal() {
     <div class="modal-heading"><div><h2 id="expense-title">${edit ? "編輯消費紀錄" : "新增消費"}</h2><p>${edit ? "更新消費明細。" : "輸入金額與分類；地點可稍後設定。"}</p></div>${button("×", "closeModal", "icon-button")}</div>
     <form id="expense-form" novalidate>
       <div class="amount-entry"><label for="expense-amount">消費金額 <span class="required-mark">*</span></label><div class="amount-input"><span>NT$</span><input id="expense-amount" name="amount" inputmode="numeric" type="number" min="1" step="1" placeholder="0" value="${esc(draft.amount ?? "")}" aria-describedby="amount-error" required autofocus></div>${errors.amount ? `<span id="amount-error" class="field-error" role="alert">${esc(errors.amount)}</span>` : `<small>新台幣整數元</small>`}</div>
-      <div class="form-field"><label for="expense-time">消費時間 <span class="required-mark">*</span></label><input id="expense-time" name="occurredAt" type="datetime-local" value="${esc(draft.occurredAt ? toTaipeiInput(new Date(draft.occurredAt)) : toTaipeiInput())}" required>${errors.occurredAt ? `<span class="field-error" role="alert">${esc(errors.occurredAt)}</span>` : ""}</div>
+      <div class="form-field"><label for="expense-date">消費日期 <span class="required-mark">*</span></label><input id="expense-date" name="occurredAt" type="date" value="${esc(draft.occurredAt ? inputDateValue(new Date(draft.occurredAt)) : inputDateValue())}" required>${errors.occurredAt ? `<span class="field-error" role="alert">${esc(errors.occurredAt)}</span>` : ""}</div>
       <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
-      <div class="form-field merchant-field"><label for="expense-merchant">商家名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：小巷日和" value="${esc(draft.merchantName || "")}"></div>
+      <div class="form-field merchant-field"><label for="expense-merchant">項目名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：午餐、捷運月票" value="${esc(draft.merchantName || "")}"></div>
       <div class="location-field"><div class="location-label-row"><div><label>消費地點 <span class="optional-mark">選填</span></label><small>位置只有在選取商家或地圖點位後才會確認。</small></div><button class="text-link" data-action="clearPlace" ${selectedPlace ? "" : "hidden"}>移除地點</button></div>
         ${selectedPlace ? `<div class="selected-place"><span class="selected-place-pin">⌖</span><span><strong>${esc(draft.location.label || draft.merchantName || "已確認位置")}</strong><small>${esc(draft.location.address || "你已確認這個地點")}</small></span><span class="confirmed-tag">已確認</span><a class="selected-place-map-link" href="${esc(googleMapsSearchUrl(draft.location))}" target="_blank" rel="noopener noreferrer">在 Google 地圖中開啟 ↗</a></div>` : `<div class="location-actions">${suggestedServices}<button class="button button-outline" data-action="toggleManualSearch">⌕ 搜尋商家</button><button class="button button-outline" data-action="toggleMapPick">⌖ 地圖選點</button></div>`}
         ${state.locationHint ? `<div class="location-hint">${esc(state.locationHint)}</div>` : ""}
@@ -714,7 +719,7 @@ async function syncFirebaseUser(firebaseUser) {
 }
 
 function emptyExpenseDraft(expense = null) {
-  return expense ? structuredClone(expense) : { id: null, amount: "", currency: "TWD", occurredAt: toTaipeiInput(), categoryId: activeCategories()[0]?.id || "", merchantName: "", placeId: null, location: null, note: "" };
+  return expense ? structuredClone(expense) : { id: null, amount: "", currency: "TWD", occurredAt: inputDateValue(), categoryId: activeCategories()[0]?.id || "", merchantName: "", placeId: null, location: null, note: "" };
 }
 function openExpense(expense = null) {
   state.draft = emptyExpenseDraft(expense);
@@ -736,7 +741,7 @@ async function saveCurrent() {
     amount: String(values.get("amount") || "").trim(), occurredAt: String(values.get("occurredAt") || ""),
     categoryId: String(values.get("categoryId") || ""), merchantName: String(values.get("merchantName") || "").trim(), note: String(values.get("note") || ""),
   };
-  const occurredAt = parseTaipeiInput(draft.occurredAt);
+  const occurredAt = parseTaipeiDate(draft.occurredAt);
   const errors = validateExpense({ ...draft, occurredAt });
   const category = categoryFor(draft.categoryId);
   if (category && !category.isActive && !state.data.expenses.some((expense) => expense.id === draft.id && expense.categoryId === category.id)) errors.categoryId = "請選擇使用中的分類。";
