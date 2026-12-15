@@ -632,7 +632,7 @@ async function syncLeafletMaps() {
   }
 }
 
-function render({ restoreFocus = true } = {}) {
+function render({ restoreFocus = true, focusExpenseAmount = false } = {}) {
   const active = restoreFocus ? document.activeElement : null;
   const marker = active?.dataset?.filter;
   const selStart = active?.selectionStart;
@@ -644,7 +644,7 @@ function render({ restoreFocus = true } = {}) {
     replacement?.focus({ preventScroll: true });
     if (replacement?.setSelectionRange && selStart !== null) replacement.setSelectionRange(selStart, selEnd);
   }
-  if (state.modal?.type === "expense") requestAnimationFrame(() => root.querySelector("#expense-amount")?.focus({ preventScroll: true }));
+  if (focusExpenseAmount && state.modal?.type === "expense") requestAnimationFrame(() => root.querySelector("#expense-amount")?.focus({ preventScroll: true }));
   if (state.modal?.type === "budget") requestAnimationFrame(() => root.querySelector("#monthly-budget")?.focus({ preventScroll: true }));
   requestAnimationFrame(() => { void syncLeafletMaps(); });
 }
@@ -792,7 +792,7 @@ function openExpense(expense = null) {
   state.manualSearch = false;
   state.placeQuery = "";
   state.accountMenu = false;
-  render({ restoreFocus: false });
+  render({ restoreFocus: false, focusExpenseAmount: true });
 }
 
 async function saveCurrent() {
@@ -1159,11 +1159,14 @@ root.addEventListener("submit", async (event) => {
 
 root.addEventListener("input", (event) => {
   const target = event.target;
+  if (target.id === "expense-amount" && state.draft) state.draft.amount = target.value;
+  if (target.id === "expense-date" && state.draft) state.draft.occurredAt = target.value;
   if (target.id === "expense-merchant" && state.draft) {
     state.draft.merchantName = target.value;
     updateGoogleMapPreview(target.value || state.placeQuery || "", { source: "item" });
   }
   if (target.id === "expense-note") {
+    if (state.draft) state.draft.note = target.value;
     const count = root.querySelector(".label-with-count small");
     if (count) count.textContent = `${target.value.length} / 500`;
   }
@@ -1190,6 +1193,8 @@ root.addEventListener("change", async (event) => {
   const target = event.target;
   const filter = target.dataset.filter;
   if (target.name === "categoryId") state.draft.categoryId = target.value;
+  if (target.id === "expense-amount" && state.draft) state.draft.amount = target.value;
+  if (target.id === "expense-date" && state.draft) state.draft.occurredAt = target.value;
   if (filter === "customStart") state.customStart = target.value;
   if (filter === "customEnd") state.customEnd = target.value;
   if (filter === "expenseCategory") state.expenseFilters.categoryId = target.value;
