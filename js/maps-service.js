@@ -103,26 +103,39 @@ export async function findNearbyPlaces(center, radius = 1400) {
 export async function searchPlaces(query, biasCenter) {
   const text = String(query || "").trim();
   if (!text) return [];
-  const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "8", addressdetails: "1" });
+  const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "8", addressdetails: "1", countrycodes: "tw", "accept-language": "zh-TW" });
   if (biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)) {
     const latPad = 0.3;
     const lngPad = 0.35;
     params.set("viewbox", `${biasCenter.lng - lngPad},${biasCenter.lat + latPad},${biasCenter.lng + lngPad},${biasCenter.lat - latPad}`);
   }
   const result = await schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/search?${params}`));
-  return (Array.isArray(result) ? result : []).map(normalizeNominatimPlace).filter(Boolean);
+  const places = (Array.isArray(result) ? result : [])
+    .filter((place) => !place.address?.country_code || place.address.country_code.toLowerCase() === "tw")
+    .map(normalizeNominatimPlace)
+    .filter(Boolean);
+  return biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)
+    ? places.sort((a, b) => distanceMeters(biasCenter, a) - distanceMeters(biasCenter, b))
+    : places;
 }
 
 export function reverseGeocode(location) {
   const lat = Number(location?.lat);
   const lng = Number(location?.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return Promise.resolve(null);
-  const params = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1" });
+  const params = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1", "accept-language": "zh-TW" });
   return schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/reverse?${params}`))
     .then((result) => result?.display_name ? {
-      label: result.name || result.display_name.split(",")[0],
-      address: result.display_name,
+      label: result.name || result.address?.road || result.address?.pedestrian || result.address?.neighbourhood || result.address?.suburb || result.display_name.split(",")[0],
+      address: compactTaiwanAddress(result.address) || result.display_name.split(",").slice(0, 3).join("、"),
     } : null);
+}
+
+function compactTaiwanAddress(address = {}) {
+  const city = address.city || address.town || address.county || address.state;
+  const district = address.suburb || address.city_district || address.town || address.village;
+  const street = [address.road || address.pedestrian || address.residential || address.path, address.house_number].filter(Boolean).join("");
+  return [...new Set([city, district, street].filter(Boolean))].join(" ");
 }
 
 export function googleMapsSearchUrl(location) {
@@ -136,8 +149,9 @@ function normalizeNominatimPlace(place) {
   const lat = Number(place.lat);
   const lng = Number(place.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const address = place.display_name || "";
-  const merchantName = place.name || address.split(",")[0] || "OpenStreetMap 地點";
+  const displayName = place.display_name || "";
+  const address = compactTaiwanAddress(place.address) || displayName.split(",").slice(0, 3).join("、");
+  const merchantName = place.name || displayName.split(",")[0] || "OpenStreetMap 地點";
   const type = `${place.category || ""} ${place.type || ""}`;
   return {
     placeId: place.osm_id ? `osm-${place.osm_type || "item"}-${place.osm_id}` : null,

@@ -20,15 +20,15 @@ const seedState = (uid) => {
   const categories = defaultCategories();
   const ids = Object.fromEntries(categories.map((c) => [c.name, c.id]));
   const expenses = uid === "demo-ava" ? [
-    ["exp-1", 185, -1, 12, 12, "小巷日和", "餐飲", loc(25.0336, 121.5647, "台北市信義區"), "午餐定食"],
-    ["exp-2", 45, -1, 8, 42, "捷運市政府站", "交通", loc(25.0412, 121.5654, "台北市信義區")],
-    ["exp-3", 320, -2, 19, 10, "誠品生活松菸", "購物", loc(25.0447, 121.5603, "台北市信義區")],
-    ["exp-4", 120, -3, 9, 5, "路易莎咖啡", "餐飲", loc(25.0408, 121.5681, "台北市信義區"), "燕麥拿鐵"],
-    ["exp-5", 260, -4, 20, 25, "家樂福超市", "生活", null, "日用品"],
-    ["exp-6", 90, -6, 14, 0, "華山 1914 文創園區", "娛樂", loc(25.0441, 121.5293, "台北市中正區")],
-    ["exp-7", 110, -8, 8, 20, "早餐研究所", "餐飲", loc(25.0351, 121.5664, "台北市信義區")],
-    ["exp-8", 180, -11, 17, 50, "生活藥局", "醫療", null],
-    ["exp-9", 75, -16, 13, 35, "市區公車", "交通", loc(25.0391, 121.5582, "台北市信義區")],
+    ["exp-1", 185, -1, 12, 12, "鼎泰豐 101 店", "餐飲", loc(25.0338352, 121.5644995, "鼎泰豐 101 店・台北市信義區市府路 45 號"), "午餐定食"],
+    ["exp-2", 45, -1, 8, 42, "捷運市政府站 4 號出口", "交通", loc(25.04146, 121.56731, "捷運市政府站 4 號出口・台北市信義區忠孝東路五段 71 巷")],
+    ["exp-3", 320, -2, 19, 10, "松山文創園區 1 號倉庫", "購物", loc(25.04503, 121.55951, "松山文創園區 1 號倉庫・台北市信義區菸廠路")],
+    ["exp-4", 120, -3, 9, 5, "臺北小巨蛋", "餐飲", loc(25.0506985, 121.5501221, "臺北小巨蛋・台北市松山區敦化北路"), "燕麥拿鐵"],
+    ["exp-5", 260, -4, 20, 25, "家樂福桂林店", "生活", loc(25.0379075, 121.5058607, "家樂福桂林店・台北市萬華區桂林路 1 號"), "日用品"],
+    ["exp-6", 90, -6, 14, 0, "華山 1914 文化創意產業園區", "娛樂", loc(25.0446089, 121.5291829, "華山 1914 文化創意產業園區・台北市中正區八德路一段 1 號")],
+    ["exp-7", 110, -8, 8, 20, "阜杭豆漿", "餐飲", loc(25.0442057, 121.5247742, "阜杭豆漿・台北市中正區忠孝東路一段 108 號")],
+    ["exp-8", 180, -11, 17, 50, "臺大醫院", "醫療", loc(25.0416464, 121.5161808, "臺大醫院・台北市中正區公園路 52 號")],
+    ["exp-9", 75, -16, 13, 35, "臺北車站", "交通", loc(25.0477214, 121.5171151, "臺北車站・台北市中正區北平西路 3 號")],
   ] : [
     ["exp-b1", 210, -1, 13, 0, "巷口麵店", "餐飲", loc(25.0478, 121.5170, "台北市中正區")],
     ["exp-b2", 60, -2, 7, 55, "台北車站", "交通", loc(25.0479, 121.5171, "台北市中正區")],
@@ -61,6 +61,32 @@ const emptyState = (displayName = "我的帳本") => ({
   categories: defaultCategories(), expenses: [], movementSessions: [],
 });
 
+const demoPlaceCorrections = {
+  "exp-1": ["小巷日和", "鼎泰豐 101 店", 25.0338352, 121.5644995, "台北市信義區市府路 45 號"],
+  "exp-2": ["捷運市政府站", "捷運市政府站 4 號出口", 25.04146, 121.56731, "台北市信義區忠孝東路五段 71 巷"],
+  "exp-3": ["誠品生活松菸", "松山文創園區 1 號倉庫", 25.04503, 121.55951, "台北市信義區菸廠路"],
+  "exp-4": ["路易莎咖啡", "臺北小巨蛋", 25.0506985, 121.5501221, "台北市松山區敦化北路"],
+  "exp-5": ["家樂福超市", "家樂福桂林店", 25.0379075, 121.5058607, "台北市萬華區桂林路 1 號"],
+  "exp-6": ["華山 1914 文創園區", "華山 1914 文化創意產業園區", 25.0446089, 121.5291829, "台北市中正區八德路一段 1 號"],
+  "exp-7": ["早餐研究所", "阜杭豆漿", 25.0442057, 121.5247742, "台北市中正區忠孝東路一段 108 號"],
+  "exp-8": ["生活藥局", "臺大醫院", 25.0416464, 121.5161808, "台北市中正區公園路 52 號"],
+  "exp-9": ["市區公車", "臺北車站", 25.0477214, 121.5171151, "台北市中正區北平西路 3 號"],
+};
+
+function migrateDemoPlaces(data) {
+  let changed = false;
+  for (const expense of data.expenses || []) {
+    const correction = demoPlaceCorrections[expense.id];
+    if (!correction || expense.merchantName !== correction[0]) continue;
+    const [, merchantName, lat, lng, address] = correction;
+    expense.merchantName = merchantName;
+    expense.placeId = null;
+    expense.location = { lat, lng, label: merchantName, address, confirmed: true };
+    changed = true;
+  }
+  return changed;
+}
+
 function readDatabase() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
   catch { return {}; }
@@ -86,6 +112,8 @@ export const mockService = {
     if (!db[uid]) {
       const demoUser = DEMO_USERS.find((user) => user.uid === uid);
       db[uid] = demoUser ? seedState(uid) : emptyState(identity.displayName);
+    } else if (DEMO_USERS.some((user) => user.uid === uid) && migrateDemoPlaces(db[uid])) {
+      writeDatabase(db);
     } else if (!DEMO_USERS.some((user) => user.uid === uid) && identity.displayName) {
       db[uid].profile.displayName = identity.displayName;
     }
