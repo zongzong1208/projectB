@@ -144,8 +144,8 @@ const NAV = [
   ["dashboard", "總覽", "⌂"], ["expenses", "消費紀錄", "▤"], ["map", "消費地圖", "⌖"],
   ["analytics", "支出分析", "◔"], ["movement", "移動記錄", "↗"],
 ];
-function navMarkup() {
-  return NAV.map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
+function navMarkup(views = NAV.map(([view]) => view)) {
+  return NAV.filter(([view]) => views.includes(view)).map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
 }
 function header() {
   return `<header class="topbar"><button class="mobile-brand" data-action="navigate" data-view="dashboard">${brandMark}<span>生活帳本</span></button><div class="topbar-crumb"><span>個人空間</span><span class="crumb-dot">/</span><strong>${NAV.find(([view]) => view === state.view)?.[1] || "設定"}</strong></div><div class="topbar-right"><span class="demo-badge"><i></i> ${state.user?.authProvider === "google" ? "本機資料" : "模擬資料"}</span><button class="avatar account-trigger" data-action="accountMenu" aria-label="開啟帳號選單" aria-expanded="${state.accountMenu}">${esc(initials(state.user?.name))}</button>${state.accountMenu ? `<div class="account-menu"><div class="account-menu-profile"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>${esc(state.user?.email)}</small></span></div><button data-action="navigate" data-view="settings">設定與分類管理</button><button data-action="signOut">登出</button></div>` : ""}</div></header>`;
@@ -159,7 +159,7 @@ function appShell() {
       <div class="sidebar-bottom"><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
     </aside>
     <div class="workspace">${header()}<main class="main-content" id="main-content">${pageView()}</main></div>
-    <nav class="mobile-nav" aria-label="主要導覽">${navMarkup()}<button class="mobile-add" data-action="newExpense" aria-label="新增消費">＋</button></nav>
+    <nav class="mobile-nav" aria-label="主要導覽">${navMarkup(["dashboard", "expenses"])}<button class="mobile-add" data-action="newExpense" aria-label="新增消費紀錄"><span class="mobile-add-icon" aria-hidden="true">＋</span><span>新增消費紀錄</span></button>${navMarkup(["map", "analytics", "movement"])}</nav>
     ${state.modal ? modalView() : ""}
   </div>`;
 }
