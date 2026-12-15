@@ -455,7 +455,7 @@ function googleMapsEmbedUrl(keyword) {
 function googlePlacePreview(keyword) {
   const query = String(keyword || "").trim();
   const googleMapsUrl = query ? googleMapsSearchUrl({ label: query }, query) : "https://www.google.com/maps";
-  return `<section class="google-place-preview"><div class="google-place-preview-heading"><span>Google 地圖預覽</span><small>輸入項目名稱或地點關鍵字即可更新</small></div><div class="google-place-frame"><iframe id="expense-google-map-preview" title="Google 地圖地點預覽" src="${query ? esc(googleMapsEmbedUrl(query)) : "about:blank"}" data-query="${esc(query)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen ${query ? "" : "hidden"}></iframe></div><div class="google-place-actions"><button type="button" class="button button-primary" data-action="confirmGooglePlace" ${query ? "" : "disabled"}>使用此地點</button><a id="expense-google-map-external" class="text-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" ${query ? "" : "hidden"}>在 Google 地圖中開啟 ↗</a></div></section>`;
+  return `<section class="google-place-preview"><div class="google-place-preview-heading"><span>Google 地圖預覽</span><small>輸入項目名稱或地點關鍵字即可更新</small></div><div class="google-place-frame"><iframe id="expense-google-map-preview" title="Google 地圖地點預覽" src="${query ? esc(googleMapsEmbedUrl(query)) : "about:blank"}" data-query="${esc(query)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen ${query ? "" : "hidden"}></iframe></div><div class="google-place-actions"><button type="button" class="button button-primary" data-action="confirmGooglePlace" data-query="${esc(query)}" ${query ? "" : "disabled"}>使用此地點</button><a id="expense-google-map-external" class="text-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" ${query ? "" : "hidden"}>在 Google 地圖中開啟 ↗</a></div></section>`;
 }
 
 function updateGoogleMapPreview(keyword, { immediate = false, source = "" } = {}) {
@@ -467,7 +467,10 @@ function updateGoogleMapPreview(keyword, { immediate = false, source = "" } = {}
   const confirmButton = root.querySelector('[data-action="confirmGooglePlace"]');
   const externalLink = root.querySelector("#expense-google-map-external");
   if (frame) frame.hidden = !query;
-  if (confirmButton) confirmButton.disabled = !query;
+  if (confirmButton) {
+    confirmButton.disabled = !query;
+    confirmButton.dataset.query = query;
+  }
   if (externalLink) {
     externalLink.href = query ? googleMapsSearchUrl({ label: query }, query) : "https://www.google.com/maps";
     externalLink.hidden = !query;
@@ -913,8 +916,9 @@ async function activateAction(action, target) {
       render({ restoreFocus: false }); break;
     }
     case "confirmGooglePlace": {
-      const previewKeyword = String(state.googleMapKeyword || "").trim();
-      if (!previewKeyword || !state.draft) break;
+      const previewKeyword = String(target.dataset.query || root.querySelector("#expense-google-map-preview")?.dataset.query || state.googleMapKeyword || root.querySelector('[data-filter="placeQuery"]')?.value || root.querySelector("#expense-merchant")?.value || "").trim();
+      if (!state.draft) break;
+      if (!previewKeyword) { toast("請先輸入項目名稱或地點關鍵字，再選擇地點。", "error"); break; }
       const selectedLocation = state.draft.location;
       const preserveCoordinates = hasCoordinates(selectedLocation) && state.googleMapSource === "location" && state.draft.locationName;
       const placeName = preserveCoordinates ? state.draft.locationName : previewKeyword;
@@ -926,9 +930,12 @@ async function activateAction(action, target) {
       state.draft.locationName = placeName;
       state.draft.placeId = state.draft.location?.placeId || null;
       state.placeResults = []; state.manualSearch = false; state.placeQuery = "";
+      state.googleMapKeyword = [state.draft.location?.address, placeName].filter(Boolean).join(" ");
       state.googleMapSource = "location";
       state.locationHint = "已確認地點名稱；儲存時會自動搜尋座標並同步到消費地圖。";
-      render({ restoreFocus: false }); break;
+      render({ restoreFocus: false });
+      toast(`已選擇地點「${placeName}」。`);
+      break;
     }
     case "confirmPlace": {
       const place = state.placeResults[Number(target.dataset.index)]; if (!place) break;
