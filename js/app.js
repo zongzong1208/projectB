@@ -68,6 +68,14 @@ const activeCategories = () => state.data.categories.filter((category) => catego
 const currentBounds = () => periodBounds(state.period, state.customStart, state.customEnd);
 const expensesInPeriod = (bounds = currentBounds()) => state.data.expenses.filter((expense) => inBounds(expense.occurredAt, bounds));
 const sessionsInPeriod = (bounds = currentBounds()) => state.data.movementSessions.filter((session) => inBounds(session.startedAt, bounds));
+function averageDailySpend(total, bounds, now = new Date()) {
+  if (!bounds.valid) return 0;
+  const today = inputDateValue(now);
+  const elapsedBounds = periodBounds("custom", today, today, now);
+  const elapsedEnd = Math.min(bounds.end.getTime(), elapsedBounds.end.getTime());
+  const elapsedDays = Math.max(1, Math.ceil((elapsedEnd - bounds.start.getTime()) / 86400000));
+  return Math.round(total / elapsedDays);
+}
 const newestExpenseFirst = (a, b) => {
   const dateOrder = inputDateValue(new Date(b.occurredAt)).localeCompare(inputDateValue(new Date(a.occurredAt)));
   if (dateOrder) return dateOrder;
@@ -201,11 +209,7 @@ function dashboardView() {
   const bounds = periodBounds(state.period, state.customStart, state.customEnd, now);
   const records = expensesInPeriod(bounds).sort(newestExpenseFirst);
   const metrics = expenseMetrics(records, state.data.categories);
-  const today = inputDateValue(now);
-  const elapsedBounds = periodBounds("custom", today, today, now);
-  const elapsedEnd = bounds.valid ? Math.min(bounds.end.getTime(), elapsedBounds.end.getTime()) : 0;
-  const elapsedDays = bounds.valid ? Math.max(1, Math.ceil((elapsedEnd - bounds.start.getTime()) / 86400000)) : 1;
-  const averageDaily = Math.round(metrics.total / elapsedDays);
+  const averageDaily = averageDailySpend(metrics.total, bounds, now);
   const budget = currentMonthlyBudget();
   const monthBounds = periodBounds("month", "", "", new Date());
   const monthSpent = state.data.expenses.filter((expense) => inBounds(expense.occurredAt, monthBounds))
@@ -323,9 +327,11 @@ function expensePlaceName(expense) {
 }
 
 function analyticsView() {
-  const bounds = currentBounds();
+  const now = new Date();
+  const bounds = periodBounds(state.period, state.customStart, state.customEnd, now);
   const records = bounds.valid ? expensesInPeriod(bounds) : [];
   const metrics = expenseMetrics(records, state.data.categories);
+  const averageDaily = averageDailySpend(metrics.total, bounds, now);
   const gradientStops = [];
   let position = 0;
   metrics.categoryTotals.forEach((item) => { const end = position + item.percent; gradientStops.push(`${categoryColor(item)} ${position}% ${end}%`); position = end; });
@@ -334,7 +340,7 @@ function analyticsView() {
     <div class="analytics-toolbar">${periodControl("analytics-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定有效日期")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後重新分析。</div>` : ""}
     <div class="analytics-hero"><div><span class="eyebrow">期間總支出</span><h2>${money(metrics.total)}</h2><p>${metrics.count} 筆消費${bounds.valid ? `・${esc(bounds.label)}` : ""}</p></div></div>
-    <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">◉</span><small>平均每筆</small><strong>${money(metrics.average)}</strong><span class="muted">期間總額 ÷ 消費筆數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
+    <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">◉</span><small>平均每日消費支出</small><strong>${money(averageDaily)}</strong><span class="muted">期間總額 ÷ 所選期間經過天數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
     <div class="analytics-detail-grid"><section class="panel category-chart-panel"><div class="panel-heading"><h2>分類支出</h2><span class="small-label">金額・占比</span></div>
       ${metrics.categoryTotals.length ? `<div class="chart-layout"><div class="donut-chart" style="${style}" role="img" aria-label="分類支出占比"><div><strong>${money(metrics.total)}</strong><small>期間總額</small></div></div><div class="legend-list">${metrics.categoryTotals.map((category) => `<div class="legend-row"><span class="legend-name"><i style="--category-color:${categoryColor(category)}"></i>${esc(category.name)}</span><strong>${money(category.amount)}</strong><span class="legend-percent">${category.percent.toFixed(1)}%</span></div>`).join("")}</div></div>` : emptyState("◔", "尚無分類資料", "所選期間內沒有消費，試著調整日期或新增一筆紀錄。", "新增消費", "newExpense")}
     </section><section class="panel breakdown-panel"><div class="panel-heading"><h2>分類明細</h2><button class="quiet-link" data-action="navigate" data-view="expenses">查看紀錄　→</button></div>
