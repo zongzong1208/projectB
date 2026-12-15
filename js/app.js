@@ -198,7 +198,7 @@ function dashboardView() {
   const greeting = taipeiParts().hour < 12 ? "早安" : taipeiParts().hour < 18 ? "午安" : "晚安";
   const displayName = state.user.name.split(" ")[0];
   return `<section class="dashboard-page">
-    <div class="welcome-row"><div><span class="dashboard-date">${esc(formatDateTime(new Date().toISOString(), false))}</span><h1>${greeting}，${esc(displayName)}<span class="greeting-period">。</span></h1><p>讓每一筆紀錄，都成為更了解自己的開始。</p></div></div>
+    <div class="welcome-row"><div><span class="dashboard-date">${esc(formatDateTime(new Date().toISOString(), false))}</span><h1>${greeting}，${esc(displayName)}<span class="greeting-period">。</span></h1><p>趕快來記帳吧(｡◕﹃◕｡)</p></div></div>
     <div class="dashboard-toolbar">${periodControl("dash-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定日期區間")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">請選擇有效的起訖日期；起日須早於或等於迄日。</div>` : ""}
     <div class="overview-grid">
