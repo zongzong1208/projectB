@@ -138,11 +138,17 @@ function compactTaiwanAddress(address = {}) {
   return [...new Set([city, district, street].filter(Boolean))].join(" ");
 }
 
-export function googleMapsSearchUrl(location) {
+export function googleMapsSearchUrl(location, placeName = "", address = "") {
   const lat = Number(location?.lat);
   const lng = Number(location?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "https://www.google.com/maps";
-  return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+  const name = String(placeName || location?.merchantName || location?.label || "").trim();
+  const fullAddress = String(address || location?.address || "").trim();
+  const query = [name, fullAddress].filter(Boolean).join(" ");
+  if (query) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+  }
+  return "https://www.google.com/maps";
 }
 
 function normalizeNominatimPlace(place) {
