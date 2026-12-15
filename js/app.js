@@ -3,7 +3,7 @@ import {
   formatDateTime, inBounds, inputDateValue, pad2, parseTaipeiDate, periodBounds,
   safeText, suggestedCategory, taipeiParts, toTaipeiInput, validateExpense, money as formatMoney,
 } from "./domain.js?v=20261215v";
-import { mockService } from "./mock-service.js?v=20261215w";
+import { mockService } from "./mock-service.js?v=20261216a";
 import {
   getCurrentPosition, googleMapsSearchUrl, loadLeaflet, searchPlaces, watchCurrentPosition,
 } from "./maps-service.js?v=20261216a";
@@ -343,6 +343,13 @@ function analyticsView() {
   const records = bounds.valid ? expensesInPeriod(bounds) : [];
   const metrics = expenseMetrics(records, state.data.categories);
   const averageDaily = averageDailySpend(metrics.total, bounds, now);
+  const budget = currentMonthlyBudget();
+  const monthBounds = periodBounds("month", "", "", now);
+  const monthSpent = expensesInPeriod(monthBounds).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const budgetRemaining = budget - monthSpent;
+  const budgetPercent = budget ? monthSpent / budget * 100 : 0;
+  const budgetStatus = budgetPercent > 100 ? "over" : budgetPercent > 80 ? "warning" : "";
+  const budgetFill = Math.min(100, Math.max(0, budgetPercent));
   const gradientStops = [];
   let position = 0;
   metrics.categoryTotals.forEach((item) => { const end = position + item.percent; gradientStops.push(`${categoryColor(item)} ${position}% ${end}%`); position = end; });
@@ -351,6 +358,7 @@ function analyticsView() {
     <div class="analytics-toolbar">${periodControl("analytics-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定有效日期")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後重新分析。</div>` : ""}
     <div class="analytics-hero"><div><span class="eyebrow">期間總支出</span><h2>${money(metrics.total)}</h2><p>${metrics.count} 筆消費${bounds.valid ? `・${esc(bounds.label)}` : ""}</p></div></div>
+    <section class="budget-card panel analytics-budget-card" aria-label="本月預算剩餘"><div class="budget-card-top"><span class="budget-card-label">本月預算剩餘</span><button type="button" class="budget-amount" data-action="editBudget" aria-label="點擊修改每月預算，目前剩餘 ${budgetRemaining} 元，總預算 ${budget} 元">${money(budgetRemaining)}<span class="budget-divider">/</span>${formatMoney(budget).replace("NT$ ", "")}</button></div><div class="budget-track ${budgetStatus}" role="progressbar" aria-label="本月預算使用進度" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${Math.min(budget, monthSpent)}"><span style="width:${budgetFill}%"></span></div></section>
     <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">◉</span><small>平均每日消費支出</small><strong>${money(averageDaily)}</strong><span class="muted">期間總額 ÷ 所選期間經過天數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
     <div class="analytics-detail-grid"><section class="panel category-chart-panel"><div class="panel-heading"><h2>分類支出</h2><span class="small-label">金額・占比</span></div>
       ${metrics.categoryTotals.length ? `<div class="chart-layout"><div class="donut-chart" style="${style}" role="img" aria-label="分類支出占比"><div><strong>${money(metrics.total)}</strong><small>期間總額</small></div></div><div class="legend-list">${metrics.categoryTotals.map((category) => `<div class="legend-row"><span class="legend-name"><i style="--category-color:${categoryColor(category)}"></i>${esc(category.name)}</span><strong>${money(category.amount)}</strong><span class="legend-percent">${category.percent.toFixed(1)}%</span></div>`).join("")}</div></div>` : emptyState("◔", "尚無分類資料", "所選期間內沒有消費，試著調整日期或新增一筆紀錄。", "新增消費", "newExpense")}
@@ -387,7 +395,7 @@ function movementView() {
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看移動統計。</div>` : ""}
     ${active ? activeTrackPanel(active, trackPointResult) : startTrackPanel()}
     ${state.trackSummary ? trackSummaryPanel(state.trackSummary) : ""}
-     ${selectedRoute ? `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${selectedRoute.activityType === "commute" ? "通勤路線" : "個人移動路線"}</h2><p>${formatDateTime(selectedRoute.startedAt)}　·　${displayKm(calculateTrack(selectedRoute.points).distanceMeters)} km</p></div><button class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div>${leafletMapCanvas("saved-route", "saved-route-map-canvas", "已保存的 OpenStreetMap 移動路線")}</section>` : ""}
+     ${selectedRoute ? savedRoutePreview(selectedRoute) : ""}
      <section class="panel movement-history"><div class="panel-heading"><div><h2>路線紀錄</h2><p>已完成且有足夠定位點的移動路線。</p></div><div class="route-filters"><select data-filter="movementType" aria-label="依移動類型篩選"><option value="all" ${state.movementFilters.type === "all" ? "selected" : ""}>所有類型</option><option value="commute" ${state.movementFilters.type === "commute" ? "selected" : ""}>通勤</option><option value="personal" ${state.movementFilters.type === "personal" ? "selected" : ""}>個人移動</option></select><input type="date" value="${esc(state.movementFilters.start)}" data-filter="movementStart" aria-label="移動開始日期"><span>至</span><input type="date" value="${esc(state.movementFilters.end)}" data-filter="movementEnd" aria-label="移動結束日期"></div></div>
       ${history.length ? `<div class="route-list">${history.map(routeRow).join("")}</div>` : emptyState("⌁", "還沒有移動路線", "選擇通勤或個人移動，手動開始第一段記錄。", active ? "回到記錄中" : "開始記錄", active ? "scrollToTracker" : "scrollToTracker")}
     </section>
@@ -423,6 +431,41 @@ function formatDuration(seconds) {
   if (mins < 60) return `${mins} 分鐘`;
   return `${Math.floor(mins / 60)} 小時 ${mins % 60} 分鐘`;
 }
+
+function routeEndpointPoints(route) {
+  return calculateTrack(route?.points || []).usablePoints.map((point) => point.location).filter(hasCoordinates);
+}
+
+function googleRouteEmbedUrl(route) {
+  const points = routeEndpointPoints(route);
+  if (!points.length) return "about:blank";
+  const start = points[0];
+  if (points.length === 1) return `https://maps.google.com/maps?q=${start.lat},${start.lng}&output=embed`;
+  const end = points.at(-1);
+  return `https://maps.google.com/maps?saddr=${start.lat},${start.lng}&daddr=${end.lat},${end.lng}&output=embed`;
+}
+
+function googleRouteExternalUrl(route) {
+  const points = routeEndpointPoints(route);
+  if (!points.length) return "https://www.google.com/maps";
+  const start = points[0];
+  if (points.length === 1) return `https://www.google.com/maps/search/?api=1&query=${start.lat},${start.lng}`;
+  const end = points.at(-1);
+  return `https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lng}&destination=${end.lat},${end.lng}`;
+}
+
+function savedRoutePreview(route) {
+  const points = routeEndpointPoints(route);
+  const hasRoute = points.length > 1;
+  const routeTitle = route.activityType === "commute" ? "通勤路線" : "個人移動路線";
+  const mapTitle = hasRoute ? `${routeTitle} Google 地圖預覽` : "移動位置 Google 地圖預覽";
+  const linkLabel = hasRoute ? "在 Google 地圖開啟路線 ↗" : "在 Google 地圖開啟位置 ↗";
+  const preview = points.length
+    ? `<iframe title="${esc(mapTitle)}" src="${esc(googleRouteEmbedUrl(route))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`
+    : `<div class="route-map-empty">這筆紀錄沒有可用的定位座標。</div>`;
+  return `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${routeTitle}</h2><p>${formatDateTime(route.startedAt)}　·　${displayKm(calculateTrack(route.points).distanceMeters)} km</p></div><div class="saved-route-actions"><a class="button button-outline" href="${esc(googleRouteExternalUrl(route))}" target="_blank" rel="noopener noreferrer">${linkLabel}</a><button type="button" class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div></div><div class="saved-route-google-map">${preview}</div></section>`;
+}
+
 function routeRow(session) {
   const result = calculateTrack(session.points);
   const valid = session.status === "completed" && result.distanceAvailable;
@@ -567,7 +610,6 @@ function confirmModal() {
 function trackForMap(kind) {
   if (kind === "active-route") return state.activeTrack;
   if (kind === "summary-route") return state.trackSummary;
-  if (kind === "saved-route") return state.data?.movementSessions.find((session) => session.id === state.selectedRouteId) || null;
   return null;
 }
 

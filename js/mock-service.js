@@ -38,18 +38,7 @@ const seedState = (uid) => {
     id, amount, currency: "TWD", occurredAt: sampleTime(offset, hour, minute), categoryId: ids[category], merchantName, placeId: location ? `mock-${id}` : null,
     location: location ? { lat: location.lat, lng: location.lng, label: location.label, confirmed: true } : null, note: note || "", createdAt: sampleTime(offset, hour, minute), updatedAt: sampleTime(offset, hour, minute),
   }));
-  const movementSessions = uid === "demo-ava" ? [
-    { id: "trip-1", activityType: "commute", status: "completed", startedAt: sampleTime(-1, 8, 0), endedAt: sampleTime(-1, 8, 28), durationSeconds: 1680, distanceMeters: 1420, points: [
-      { sequence: 0, location: { lat: 25.0412, lng: 121.5654 }, recordedAt: sampleTime(-1, 8, 0), accuracyMeters: 12 },
-      { sequence: 1, location: { lat: 25.037, lng: 121.570 }, recordedAt: sampleTime(-1, 8, 12), accuracyMeters: 16 },
-      { sequence: 2, location: { lat: 25.032, lng: 121.574 }, recordedAt: sampleTime(-1, 8, 28), accuracyMeters: 14 },
-    ] },
-    { id: "trip-2", activityType: "personal", status: "completed", startedAt: sampleTime(-5, 16, 5), endedAt: sampleTime(-5, 16, 42), durationSeconds: 2220, distanceMeters: 2380, points: [
-      { sequence: 0, location: { lat: 25.0447, lng: 121.5603 }, recordedAt: sampleTime(-5, 16, 5), accuracyMeters: 10 },
-      { sequence: 1, location: { lat: 25.039, lng: 121.565 }, recordedAt: sampleTime(-5, 16, 20), accuracyMeters: 12 },
-      { sequence: 2, location: { lat: 25.034, lng: 121.571 }, recordedAt: sampleTime(-5, 16, 42), accuracyMeters: 11 },
-    ] },
-  ] : [];
+  const movementSessions = [];
   return {
     profile: { displayName: uid === "demo-ava" ? "林予安" : "陳子維", currency: "TWD", locationAssistEnabled: true },
     categories, expenses: expenseDocs, movementSessions,
@@ -87,6 +76,13 @@ function migrateDemoPlaces(data) {
   return changed;
 }
 
+function removeDemoMovementFixtures(data) {
+  const fixtureIds = new Set(["trip-1", "trip-2"]);
+  const original = data.movementSessions || [];
+  data.movementSessions = original.filter((session) => !fixtureIds.has(session.id));
+  return data.movementSessions.length !== original.length;
+}
+
 function readDatabase() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
   catch { return {}; }
@@ -112,8 +108,9 @@ export const mockService = {
     if (!db[uid]) {
       const demoUser = DEMO_USERS.find((user) => user.uid === uid);
       db[uid] = demoUser ? seedState(uid) : emptyState(identity.displayName);
-    } else if (DEMO_USERS.some((user) => user.uid === uid) && migrateDemoPlaces(db[uid])) {
-      writeDatabase(db);
+    } else if (DEMO_USERS.some((user) => user.uid === uid)) {
+      migrateDemoPlaces(db[uid]);
+      removeDemoMovementFixtures(db[uid]);
     } else if (!DEMO_USERS.some((user) => user.uid === uid) && identity.displayName) {
       db[uid].profile.displayName = identity.displayName;
     }
