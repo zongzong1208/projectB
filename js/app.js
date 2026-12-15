@@ -310,7 +310,7 @@ function mapView() {
   return `<section>${heading("PLACES & MEMORIES", "消費地圖", "只顯示你確認過的消費地點；沒有地點的紀錄一樣會計入支出。")}
     <div class="map-toolbar">${periodControl("map-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
     <div class="map-summary-strip"><div><span class="summary-pin">⌖</span><span><strong>${markers.length}</strong> 個地點</span></div><div><span class="summary-spend">${money(total)}</span><small>期間支出（含未指定地點）</small></div><div><strong>${records.length}</strong><small>筆已確認地點消費</small></div></div>
-    <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${leafletMapCanvas("expenses", "expense-map", "已確認消費地點地圖")}</div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>地圖資料 © OpenStreetMap contributors · © CARTO · 相同座標會合併</span></div></section>
+    <div class="map-content-grid"><section class="map-panel panel"><div class="map-canvas">${leafletMapCanvas("expenses", "expense-map", "已確認消費地點地圖")}</div><div class="map-legend"><span><i class="legend-dot"></i>已確認地點</span><span>地圖資料 © OpenStreetMap contributors · 相同座標會合併</span></div></section>
       <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">地點資訊</span></div><h2>${esc(selected.merchantName || "消費地點")}</h2><p class="muted">${esc(selected.label || "已確認位置")}</p><div class="place-total">${money(selected.total)}<small>${selected.count} 筆消費</small></div><div class="place-expenses">${selected.items.map((expense) => `<div><span>${formatDateTime(expense.occurredAt, false)}</span><strong>${money(expense.amount)}</strong></div>`).join("")}</div><a class="button button-outline external-map-link" href="${esc(googleMapsPlaceSearchUrl(selected.merchantName || selected.label, selected.location?.address))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a><button class="quiet-link" data-action="navigate" data-view="expenses">前往消費紀錄　→</button>` : markers.length ? `<span class="eyebrow">已記錄地點</span><h2>選擇一個標記</h2><p>點選地圖上的標記，或開啟外部地圖查看位置。</p><div class="place-list">${markers.slice(0, 5).map((marker) => `<div class="place-list-item"><button data-action="selectMapMarker" data-id="${esc(marker.id)}"><span class="place-list-icon">⌖</span><span><strong>${esc(marker.merchantName || marker.label)}</strong><small>${marker.count} 筆紀錄</small></span><b>${money(marker.total)}</b></button><a href="${esc(googleMapsPlaceSearchUrl(marker.merchantName || marker.label, marker.location?.address))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a></div>`).join("")}</div>` : emptyState("⌖", "這段時間還沒有地點", "含已確認座標的消費會出現在地圖上。沒有位置的消費仍會列入分析。", "新增消費", "newExpense")}</aside>
     </div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看地圖。</div>` : ""}
@@ -561,10 +561,9 @@ function drawLeafletMap(container, L) {
     kind === "picker" ? (state.draft?.location ? 16 : 15) : coordinates.length ? 14 : 13,
   );
   state.leafletMaps.push(map);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    subdomains: "abcd",
-    maxZoom: 20,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
   }).addTo(map);
 
   const bounds = L.latLngBounds([]);
