@@ -431,8 +431,9 @@ function modalView() {
 }
 
 function placeSuggestionRow(place, index) {
-  const location = { lat: place.lat, lng: place.lng };
-  return `<div class="suggestion-row" role="listitem"><button type="button" class="suggestion-select" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button><a class="suggestion-google-link" href="${esc(googleMapsSearchUrl(location))}" target="_blank" rel="noopener noreferrer">Google 地圖 ↗</a></div>`;
+  const placeQuery = [place.merchantName, place.address].filter(Boolean).join(" ");
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQuery)}`;
+  return `<div class="suggestion-row" role="listitem"><button type="button" class="suggestion-select" data-action="confirmPlace" data-index="${index}"><span class="suggestion-pin">⌖</span><span><strong>${esc(place.merchantName)}</strong><small>${esc(place.address)} · 建議分類 ${esc(place.categoryName)}</small></span><span class="suggestion-confirm">選取</span></button><a class="suggestion-google-link" href="${esc(googleMapsUrl)}" target="_blank" rel="noopener noreferrer">Google 地圖 ↗</a></div>`;
 }
 
 function expenseModal() {
