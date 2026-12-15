@@ -159,7 +159,7 @@ function appShell() {
       <div class="sidebar-bottom"><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
     </aside>
     <div class="workspace">${header()}<main class="main-content" id="main-content">${pageView()}</main></div>
-    <nav class="mobile-nav" aria-label="主要導覽">${navMarkup(["dashboard", "expenses"])}<button class="mobile-add" data-action="newExpense" aria-label="新增消費紀錄">＋</button>${navMarkup(["map", "analytics"])}</nav>
+    <nav class="mobile-nav" aria-label="主要導覽">${navMarkup(["dashboard", "expenses"])}<button class="mobile-add" data-action="newExpense" aria-label="新增消費紀錄">＋</button>${navMarkup(["analytics", "map"])}</nav>
     ${state.modal ? modalView() : ""}
   </div>`;
 }
