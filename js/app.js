@@ -510,7 +510,7 @@ function expenseModal() {
   return `<div class="modal-backdrop" data-action="closeModal"><section class="modal expense-modal" role="dialog" aria-modal="true" aria-labelledby="expense-title" data-stop-click>
     <div class="modal-heading"><div><h2 id="expense-title">${edit ? "編輯消費紀錄" : "新增消費"}</h2><p>${edit ? "更新消費明細。" : "輸入金額與分類；地點可稍後設定。"}</p></div>${button("×", "closeModal", "icon-button")}</div>
     <form id="expense-form" novalidate>
-      <div class="amount-entry"><label for="expense-amount">消費金額 <span class="required-mark">*</span></label><div class="amount-input"><span>NT$</span><input id="expense-amount" name="amount" inputmode="numeric" type="number" min="1" step="1" placeholder="0" value="${esc(draft.amount ?? "")}" aria-describedby="amount-error" required autofocus></div>${errors.amount ? `<span id="amount-error" class="field-error" role="alert">${esc(errors.amount)}</span>` : `<small>新台幣整數元</small>`}</div>
+      <div class="amount-entry"><label for="expense-amount">消費金額 <span class="required-mark">*</span></label><div class="amount-input"><span>NT$</span><input id="expense-amount" name="amount" inputmode="numeric" type="number" min="1" step="1" placeholder="0" value="${esc(draft.amount ?? "")}" aria-describedby="amount-error" required></div>${errors.amount ? `<span id="amount-error" class="field-error" role="alert">${esc(errors.amount)}</span>` : `<small>新台幣整數元</small>`}</div>
       <div class="form-field"><label for="expense-date">消費日期 <span class="required-mark">*</span></label><input id="expense-date" name="occurredAt" type="date" value="${esc(draft.occurredAt ? inputDateValue(new Date(draft.occurredAt)) : inputDateValue())}" required>${errors.occurredAt ? `<span class="field-error" role="alert">${esc(errors.occurredAt)}</span>` : ""}</div>
       <fieldset class="form-field category-picker-field" ${errors.categoryId ? 'aria-describedby="category-error"' : ""}><legend>分類 <span class="required-mark">*</span></legend><div class="category-picker-grid" role="radiogroup" aria-label="選擇消費分類">${activeCategories().map((category) => `<label class="category-tile" style="--category-color:${categoryColor(category)}"><input type="radio" name="categoryId" value="${esc(category.id)}" ${draft.categoryId === category.id ? "checked" : ""} required><span class="category-tile-card"><span class="category-tile-icon" aria-hidden="true">${categoryIcon(category)}</span><span class="category-tile-name">${esc(category.name)}</span></span></label>`).join("")}</div>${errors.categoryId ? `<span id="category-error" class="field-error" role="alert">${esc(errors.categoryId)}</span>` : ""}</fieldset>
       <div class="form-field merchant-field"><label for="expense-merchant">項目名稱 <span class="optional-mark">選填</span></label><input id="expense-merchant" name="merchantName" type="text" maxlength="120" placeholder="例如：午餐、捷運月票" value="${esc(draft.merchantName || "")}"></div>
@@ -644,12 +644,43 @@ async function syncLeafletMaps() {
 }
 
 function render({ restoreFocus = true, focusExpenseAmount = false } = {}) {
+  const previousModal = root.querySelector(".modal");
+  const modalScroll = previousModal && state.modal ? {
+    type: state.modal.type,
+    top: previousModal.scrollTop,
+    left: previousModal.scrollLeft,
+  } : null;
+  const backdropScrollTop = root.querySelector(".modal-backdrop")?.scrollTop ?? 0;
   const active = restoreFocus ? document.activeElement : null;
   const marker = active?.dataset?.filter;
   const selStart = active?.selectionStart;
   const selEnd = active?.selectionEnd;
   clearLeafletMaps();
   root.innerHTML = state.user && state.data ? appShell() : state.user ? authStatusView() : loginView();
+  let nextModal = root.querySelector(".modal");
+  if (modalScroll && nextModal && state.modal?.type === modalScroll.type) {
+    const updatedAttributes = [...nextModal.attributes].map(({ name, value }) => [name, value]);
+    for (const attribute of [...previousModal.attributes]) {
+      if (!nextModal.hasAttribute(attribute.name)) previousModal.removeAttribute(attribute.name);
+    }
+    for (const [name, value] of updatedAttributes) previousModal.setAttribute(name, value);
+    previousModal.innerHTML = nextModal.innerHTML;
+    nextModal.replaceWith(previousModal);
+    nextModal = previousModal;
+    nextModal.scrollTop = modalScroll.top;
+    nextModal.scrollLeft = modalScroll.left;
+    const nextBackdrop = root.querySelector(".modal-backdrop");
+    if (nextBackdrop) nextBackdrop.scrollTop = backdropScrollTop;
+    requestAnimationFrame(() => {
+      const currentModal = root.querySelector(".modal");
+      if (currentModal && state.modal?.type === modalScroll.type) {
+        currentModal.scrollTop = modalScroll.top;
+        currentModal.scrollLeft = modalScroll.left;
+        const currentBackdrop = root.querySelector(".modal-backdrop");
+        if (currentBackdrop) currentBackdrop.scrollTop = backdropScrollTop;
+      }
+    });
+  }
   if (marker) {
     const replacement = root.querySelector(`[data-filter="${marker}"]`);
     replacement?.focus({ preventScroll: true });
@@ -728,7 +759,7 @@ async function syncFirebaseUser(firebaseUser) {
 
   const syncPromise = (async () => {
     try {
-      state.dataService = await import("./firebase-data.js?v=20261211d").then((module) => module.firebaseDataService);
+      state.dataService = await import("./firebase-data.js?v=20261216a").then((module) => module.firebaseDataService);
       if (state.firebaseUser?.uid !== firebaseUser.uid) return;
       await reloadData();
       if (state.firebaseUser?.uid !== firebaseUser.uid) return;
@@ -778,11 +809,13 @@ function fallbackLocationCoordinates(expenseId, placeName) {
 
 async function ensureExpenseLocationCoordinates(draft, expenseId) {
   const locationName = String(draft.locationName || draft.location?.merchantName || draft.location?.label || "").trim();
-  if (!draft.location?.confirmed || !locationName) return;
-  const location = draft.location;
-  if (hasCoordinates(location)) return;
-  const fallback = fallbackLocationCoordinates(expenseId, locationName);
-  Object.assign(location, { lat: fallback.lat, lng: fallback.lng, address: fallback.address });
+  if (!locationName) return;
+  const location = draft.location || {};
+  draft.location = location;
+  if (!hasCoordinates(location)) {
+    const fallback = fallbackLocationCoordinates(expenseId, locationName);
+    Object.assign(location, { lat: fallback.lat, lng: fallback.lng, address: fallback.address });
+  }
   location.merchantName = locationName;
   location.label = locationName;
   location.confirmed = true;
@@ -819,7 +852,7 @@ async function saveCurrent() {
   const errors = validateExpense({ ...draft, occurredAt });
   const category = categoryFor(draft.categoryId);
   if (category && !category.isActive && !state.data.expenses.some((expense) => expense.id === draft.id && expense.categoryId === category.id)) errors.categoryId = "請選擇使用中的分類。";
-  if (Object.keys(errors).length) { state.draft = draft; state.formErrors = errors; render({ restoreFocus: false }); root.querySelector("#expense-amount")?.focus(); return; }
+  if (Object.keys(errors).length) { state.draft = draft; state.formErrors = errors; render({ restoreFocus: false }); root.querySelector("#expense-amount")?.focus({ preventScroll: true }); return; }
   state.savingExpense = true;
   const expenseId = draft.id || `exp-${crypto.randomUUID()}`;
   if (draft.location?.confirmed && (draft.locationName || draft.location.merchantName || draft.location.label)) {
@@ -830,10 +863,11 @@ async function saveCurrent() {
   try {
     await ensureExpenseLocationCoordinates(draft, expenseId);
     const now = new Date().toISOString();
-    const { locationName, ...persistableDraft } = draft;
-    const confirmedLocation = draft.location?.confirmed && hasCoordinates(draft.location) ? {
-      lat: Number(draft.location.lat), lng: Number(draft.location.lng), label: locationName || draft.location.label || "已確認地點",
-      address: draft.location.address || "", confirmed: true, merchantName: locationName || draft.location.merchantName || null,
+    const { locationName: draftLocationName, ...persistableDraft } = draft;
+    const locationName = String(draftLocationName || draft.location?.merchantName || draft.location?.label || "").trim();
+    const confirmedLocation = draft.location?.confirmed && locationName && hasCoordinates(draft.location) ? {
+      lat: Number(draft.location.lat), lng: Number(draft.location.lng), label: locationName,
+      address: draft.location.address || "", confirmed: true, merchantName: locationName,
       placeId: draft.location.placeId || null,
     } : null;
     const document = { ...persistableDraft, id: expenseId, amount: Number(draft.amount), currency: "TWD", occurredAt, merchantName: draft.merchantName || null,

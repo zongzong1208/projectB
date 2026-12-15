@@ -57,7 +57,7 @@ function expenseToDocument(expense) {
       lat: Number(expense.location.lat),
       lng: Number(expense.location.lng),
       label: String(expense.location.label || expense.location.address || ""),
-      address: String(expense.location.address || expense.location.label || ""),
+      address: String(expense.location.address || ""),
       confirmed: expense.location.confirmed === true,
       merchantName: expense.location.merchantName || null,
       placeId: expense.location.placeId || null,
