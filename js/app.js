@@ -11,7 +11,7 @@ import {
 const root = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
 const state = {
-  user: null, users: [], data: null, view: "dashboard", period: "month", customStart: "", customEnd: "",
+  user: null, users: [], data: null, view: "dashboard", mapTab: "places", period: "month", customStart: "", customEnd: "",
   expenseFilters: { query: "", categoryId: "", start: "", end: "" }, movementFilters: { type: "all", start: "", end: "" },
   modal: null, draft: null, placeResults: [], googleMapKeyword: "", googlePlaceAppliedQuery: "", googleMapSource: "item", googleMapPreviewTimer: null, accountMenu: false, savingExpense: false,
   currentLocation: null, selectedRouteId: null, selectedPlaceId: null, leafletMaps: [],
@@ -162,16 +162,17 @@ function accountPicker() {
 
 const NAV = [
   ["dashboard", "總覽", "⌂"], ["expenses", "消費紀錄", "▤"], ["map", "消費地圖", "⌖"],
-  ["analytics", "支出分析", "◔"], ["movement", "移動記錄", "↗"],
+  ["analytics", "支出分析", "◔"],
 ];
 function navMarkup(views = NAV.map(([view]) => view)) {
-  return views.map((selectedView) => NAV.find(([view]) => view === selectedView)).filter(Boolean).map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span>${view === "movement" && state.activeTrack ? `<i class="nav-live" aria-label="記錄中"></i>` : ""}</button>`).join("");
+  return views.map((selectedView) => NAV.find(([view]) => view === selectedView)).filter(Boolean).map(([view, title, icon]) => `<button class="nav-item ${state.view === view ? "active" : ""}" data-action="navigate" data-view="${view}" aria-current="${state.view === view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${title}</span></button>`).join("");
 }
 function header() {
   return `<header class="topbar"><button class="mobile-brand" data-action="navigate" data-view="dashboard">${brandMark}<span>生活帳本</span></button><div class="topbar-crumb"><span>個人空間</span><span class="crumb-dot">/</span><strong>${NAV.find(([view]) => view === state.view)?.[1] || "設定"}</strong></div><div class="topbar-right"><span class="demo-badge"><i></i> ${state.user?.authProvider === "google" ? "本機資料" : "模擬資料"}</span><button class="avatar account-trigger" data-action="accountMenu" aria-label="開啟帳號選單" aria-expanded="${state.accountMenu}">${esc(initials(state.user?.name))}</button>${state.accountMenu ? `<div class="account-menu"><div class="account-menu-profile"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>${esc(state.user?.email)}</small></span></div><button data-action="navigate" data-view="settings">設定與分類管理</button><button data-action="signOut">登出</button></div>` : ""}</div></header>`;
 }
 
 function appShell() {
+  if (state.view === "movement") { state.view = "map"; state.mapTab = "movement"; }
   return `<div class="app-layout">
     <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>LIFE LEDGER</small></span></button>
       <div class="nav-label">導覽</div><nav class="side-nav" aria-label="主要導覽">${navMarkup()}</nav>
@@ -189,7 +190,6 @@ function pageView() {
   if (state.view === "expenses") return expensesView();
   if (state.view === "map") return mapView();
   if (state.view === "analytics") return analyticsView();
-  if (state.view === "movement") return movementView();
   return settingsView();
 }
 
@@ -243,7 +243,7 @@ function dashboardView() {
         <strong>${money(averageDaily)}</strong><small>每日平均花費基準</small>
         <span class="stat-foot"><span>查看消費紀錄</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
       </button>
-      <button type="button" class="stat-card dashboard-kpi-card movement-stat" data-action="navigate" data-view="movement" aria-label="查看移動紀錄，共 ${sessions.length} 次">
+      <button type="button" class="stat-card dashboard-kpi-card movement-stat" data-action="navigate" data-view="map" data-map-tab="movement" aria-label="查看移動紀錄，共 ${sessions.length} 次">
         <span class="stat-label"><span class="stat-icon icon-blue">⌁</span>移動里程</span>
         <strong>${displayKm(distanceMeters)}<em> km</em></strong><small>${sessions.length} 次已完成移動</small>
         <span class="stat-foot"><span>查看移動路線</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
@@ -299,6 +299,17 @@ function leafletMapCanvas(kind, id, label) {
 }
 
 function mapView() {
+  const placesSelected = state.mapTab === "places";
+  return `<section>${heading("PLACES & MEMORIES", "消費地圖", "依地點整理消費，或查看已記錄的移動路徑。")}
+    <div class="map-view-tabs" role="tablist" aria-label="消費地圖內容">
+      <button type="button" class="map-view-tab ${placesSelected ? "selected" : ""}" role="tab" aria-selected="${placesSelected}" aria-controls="map-view-panel" data-action="mapTab" data-tab="places">消費地點</button>
+      <button type="button" class="map-view-tab ${!placesSelected ? "selected" : ""}" role="tab" aria-selected="${!placesSelected}" aria-controls="map-view-panel" data-action="mapTab" data-tab="movement">移動路徑${state.activeTrack ? `<i class="map-tab-live" aria-label="記錄中"></i>` : ""}</button>
+    </div>
+    ${placesSelected ? mapPlacesView() : movementView()}
+  </section>`;
+}
+
+function mapPlacesView() {
   const bounds = currentBounds();
   const records = bounds.valid ? expensesInPeriod(bounds).filter((expense) => expensePlaceName(expense)) : [];
   const grouped = new Map();
@@ -312,14 +323,14 @@ function mapView() {
   const selected = places.find((place) => place.id === state.selectedPlaceId) || places[0] || null;
   if (selected) state.selectedPlaceId = selected.id;
   const total = records.reduce((sum, expense) => sum + expense.amount, 0);
-  return `<section>${heading("PLACES & MEMORIES", "消費地圖", "依地點名稱整理消費；點選清單查看 Google 地圖預覽與消費明細。")}
+  return `<div class="map-places-view" id="map-view-panel" role="tabpanel" aria-label="消費地點">
     <div class="map-toolbar">${periodControl("map-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
     <div class="map-summary-strip"><div><span class="summary-pin">⌖</span><span><strong>${places.length}</strong> 個地點</span></div><div><span class="summary-spend">${money(total)}</span><small>期間地點消費</small></div><div><strong>${records.length}</strong><small>筆已確認地點消費</small></div></div>
     <div class="map-content-grid"><section class="place-list-panel panel"><div class="panel-heading"><div><h2>消費地點</h2><p>共 ${places.length} 個地點</p></div></div>${places.length ? `<div class="saved-place-list" role="list" aria-label="消費地點清單">${places.map((place) => `<button type="button" class="saved-place-option ${selected?.id === place.id ? "selected" : ""}" data-action="selectMapPlace" data-id="${esc(place.id)}" aria-pressed="${selected?.id === place.id}"><span class="place-detail-icon" aria-hidden="true">⌖</span><span class="saved-place-name"><strong>${esc(place.merchantName)}</strong><small>${place.count} 次消費</small></span><span class="saved-place-total">${money(place.total)}</span></button>`).join("")}</div>` : emptyState("⌖", "還沒有消費地點", "填寫消費地點名稱後，紀錄就會出現在這裡。", "新增消費", "newExpense")}</section>
       <aside class="place-detail panel">${selected ? `<div class="place-detail-head"><span class="place-detail-icon">⌖</span><span class="eyebrow">地點資訊</span></div><h2>${esc(selected.merchantName)}</h2><div class="place-detail-google-map"><iframe title="${esc(selected.merchantName)} Google 地圖預覽" src="${esc(googleMapsEmbedUrl(selected.merchantName))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div><a class="button button-outline external-map-link" href="${esc(googleMapsSearchUrl(selected.location, selected.merchantName))}" target="_blank" rel="noopener noreferrer">在 Google 地圖開啟 ↗</a><div class="place-total">${money(selected.total)}<small>${selected.count} 次消費</small></div><h3 class="place-expenses-heading">消費明細</h3><div class="place-expenses">${selected.items.map((expense) => `<div class="place-expense-row"><span><strong>${esc(expense.merchantName || categoryFor(expense.categoryId)?.name || "消費")}</strong><small>${formatDateTime(expense.occurredAt, false)}</small></span><strong>${money(expense.amount)}</strong></div>`).join("")}</div>` : `<div class="place-detail-empty">${emptyState("⌖", "選取消費地點", "選擇左側清單，即可查看 Google 地圖預覽與消費明細。")}</div>`}</aside>
     </div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後再查看地圖。</div>` : ""}
-  </section>`;
+  </div>`;
 }
 
 function expensePlaceName(expense) {
@@ -369,7 +380,7 @@ function movementView() {
   const trackPointResult = active ? calculateTrack(active.points || []) : null;
   const selectedRoute = state.selectedRouteId ? state.data.movementSessions.find((session) => session.id === state.selectedRouteId) : null;
   const right = active ? `<span class="recording-chip"><i></i>${active.status === "interrupted" ? "已中斷" : "記錄中"}</span>` : `<span class="foreground-chip">僅前景記錄</span>`;
-  return `<section>${heading("MOVEMENT JOURNAL", "移動記錄", "查看路線紀錄，或開始新的移動記錄。", right)}
+  return `<div class="movement-tab-content" id="map-view-panel" role="tabpanel" aria-label="移動路徑"><div class="movement-tab-meta">${right}</div>
     <div class="privacy-banner"><span class="privacy-banner-icon">⌖</span><span><strong>位置隱私，由你掌握</strong><small>只有按下開始後才會請求 GPS 權限；切到背景時會暫停，不會背景追蹤。</small></span><span class="banner-shield">✳</span></div>
     <div class="movement-period-row">${periodControl("movement-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "日期區間無效")}</span></div>
     <div class="movement-stats"><article class="movement-stat-card commute-card"><span class="movement-type-icon">↗</span><span><small>通勤里程</small><strong>${displayKm(commuteMeters)} <em>km</em></strong><small>${commute.length} 次已完成</small></span><span class="movement-doodle">⌁</span></article><article class="movement-stat-card personal-card"><span class="movement-type-icon">⌖</span><span><small>個人移動</small><strong>${displayKm(personalMeters)} <em>km</em></strong><small>${personal.length} 次已完成</small></span><span class="movement-doodle">⌁</span></article></div>
@@ -381,7 +392,7 @@ function movementView() {
       ${history.length ? `<div class="route-list">${history.map(routeRow).join("")}</div>` : emptyState("⌁", "還沒有移動路線", "選擇通勤或個人移動，手動開始第一段記錄。", active ? "回到記錄中" : "開始記錄", active ? "scrollToTracker" : "scrollToTracker")}
     </section>
     <p class="gps-footnote">GPS 里程依定位點直線距離估算，訊號遮蔽與取樣頻率會影響精度；切到背景或鎖定螢幕時，瀏覽器可能暫停定位。</p>
-  </section>`;
+  </div>`;
 }
 
 function startTrackPanel() {
@@ -922,7 +933,12 @@ async function activateAction(action, target) {
       state.user = await mockService.signIn(target.dataset.uid); state.dataService = mockService; await reloadData();
       state.view = "dashboard"; state.period = "month"; state.modal = null; render({ restoreFocus: false });
       toast(`已進入 ${state.user.name} 的獨立示範帳本。`); break;
-    case "navigate": state.view = target.dataset.view; state.modal = null; state.accountMenu = false; state.selectedPlaceId = null; render({ restoreFocus: false }); break;
+    case "navigate": {
+      state.view = target.dataset.view;
+      if (state.view === "map") state.mapTab = target.dataset.mapTab === "movement" ? "movement" : "places";
+      state.modal = null; state.accountMenu = false; state.selectedPlaceId = null; render({ restoreFocus: false }); break;
+    }
+    case "mapTab": state.mapTab = target.dataset.tab === "movement" ? "movement" : "places"; render({ restoreFocus: false }); break;
     case "newExpense": openExpense(); break;
     case "editBudget": state.modal = { type: "budget" }; render({ restoreFocus: false }); break;
     case "editExpense": { const expense = state.data.expenses.find((item) => item.id === target.dataset.id); if (expense) openExpense(expense); break; }
