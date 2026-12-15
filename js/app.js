@@ -68,6 +68,13 @@ const activeCategories = () => state.data.categories.filter((category) => catego
 const currentBounds = () => periodBounds(state.period, state.customStart, state.customEnd);
 const expensesInPeriod = (bounds = currentBounds()) => state.data.expenses.filter((expense) => inBounds(expense.occurredAt, bounds));
 const sessionsInPeriod = (bounds = currentBounds()) => state.data.movementSessions.filter((session) => inBounds(session.startedAt, bounds));
+const monthlyBudgetKey = () => `life-ledger-monthly-budget-v1:${state.user?.uid || "local"}`;
+function currentMonthlyBudget() {
+  try {
+    const budget = Number(localStorage.getItem(monthlyBudgetKey()));
+    return Number.isSafeInteger(budget) && budget > 0 ? budget : 5000;
+  } catch { return 5000; }
+}
 const isCustomInvalid = () => state.period === "custom" && (!state.customStart || !state.customEnd || state.customStart > state.customEnd);
 
 function toast(message, type = "success") {
@@ -188,6 +195,14 @@ function dashboardView() {
   const bounds = currentBounds();
   const records = expensesInPeriod(bounds).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const metrics = expenseMetrics(records, state.data.categories);
+  const budget = currentMonthlyBudget();
+  const monthBounds = periodBounds("month", "", "", new Date());
+  const monthSpent = state.data.expenses.filter((expense) => inBounds(expense.occurredAt, monthBounds))
+    .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const budgetRemaining = budget - monthSpent;
+  const budgetPercent = budget ? monthSpent / budget * 100 : 0;
+  const budgetStatus = budgetPercent > 100 ? "over" : budgetPercent > 80 ? "warning" : "";
+  const budgetFill = Math.min(100, Math.max(0, budgetPercent));
   const sessions = sessionsInPeriod(bounds).filter((session) => session.status === "completed");
   const distanceMeters = sessions.reduce((sum, session) => {
     const track = calculateTrack(session.points);
@@ -227,7 +242,7 @@ function dashboardView() {
         ${latest.length ? `<div class="recent-list">${latest.map((expense) => expenseRow(expense, true)).join("")}</div>` : emptyState("▤", "還沒有消費紀錄", "你的第一筆日常支出會出現在這裡。", "記下第一筆", "newExpense")}
       </section>
     </div>
-    <section class="quick-add-strip"><span class="quick-add-icon">＋</span><span><strong>剛完成一筆消費？</strong><small>記下金額與分類，方便日後回顧。</small></span><button class="button button-light" data-action="newExpense">快速記帳 <span>↗</span></button></section>
+    <section class="budget-card panel" aria-label="本月預算進度"><div class="budget-card-top"><span class="budget-card-label">本月預算剩餘</span><button type="button" class="budget-amount" data-action="editBudget" aria-label="點擊修改每月預算，目前剩餘 ${budgetRemaining} 元，總預算 ${budget} 元">${money(budgetRemaining)}<span class="budget-divider">/</span>${formatMoney(budget).replace("NT$ ", "")}</button></div><div class="budget-track ${budgetStatus}" role="progressbar" aria-label="本月預算使用進度" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${Math.min(budget, monthSpent)}"><span style="width:${budgetFill}%"></span></div></section>
   </section>`;
 }
 
@@ -399,6 +414,7 @@ function modalView() {
   if (!modal) return "";
   if (modal.type === "expense") return expenseModal();
   if (modal.type === "category") return categoryModal();
+  if (modal.type === "budget") return budgetModal();
   if (modal.type === "confirm") return confirmModal();
   return "";
 }
@@ -439,6 +455,10 @@ function categoryModal() {
   const category = state.modal.categoryId ? categoryFor(state.modal.categoryId) : null;
   const editing = Boolean(category);
   return `<div class="modal-backdrop" data-action="closeModal"><section class="modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="category-title" data-stop-click><div class="modal-heading"><div><h2 id="category-title">${editing ? "重新命名分類" : "新增個人分類"}</h2></div>${button("×", "closeModal", "icon-button")}</div><form id="category-form"><div class="form-field"><label for="category-name">分類名稱 <span class="required-mark">*</span></label><input id="category-name" name="name" required maxlength="24" value="${esc(category?.name || "")}" placeholder="例如：寵物照護"><small>最多 24 個字元；名稱不可與現有分類重複。</small></div><div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">${editing ? "儲存名稱" : "建立分類"}</button></div></form></section></div>`;
+}
+
+function budgetModal() {
+  return `<div class="modal-backdrop" data-action="closeModal"><section class="modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="budget-title" data-stop-click><div class="modal-heading"><div><h2 id="budget-title">修改每月預算</h2><p>設定本月消費預算上限。</p></div>${button("×", "closeModal", "icon-button")}</div><form id="budget-form"><div class="form-field"><label for="monthly-budget">每月預算</label><div class="budget-input"><span>NT$</span><input id="monthly-budget" name="budget" type="number" min="1" step="1" inputmode="numeric" value="${currentMonthlyBudget()}" required autofocus></div><small>預算設定保存在此瀏覽器。</small></div><div class="modal-footer"><button class="button button-outline" data-action="closeModal">取消</button><button class="button button-primary" type="submit">儲存預算</button></div></form></section></div>`;
 }
 
 function confirmModal() {
@@ -588,6 +608,7 @@ function render({ restoreFocus = true } = {}) {
     if (replacement?.setSelectionRange && selStart !== null) replacement.setSelectionRange(selStart, selEnd);
   }
   if (state.modal?.type === "expense") requestAnimationFrame(() => root.querySelector("#expense-amount")?.focus({ preventScroll: true }));
+  if (state.modal?.type === "budget") requestAnimationFrame(() => root.querySelector("#monthly-budget")?.focus({ preventScroll: true }));
   requestAnimationFrame(() => { void syncLeafletMaps(); });
 }
 
@@ -760,6 +781,7 @@ async function activateAction(action, target) {
       toast(`已進入 ${state.user.name} 的獨立示範帳本。`); break;
     case "navigate": state.view = target.dataset.view; state.modal = null; state.accountMenu = false; state.selectedMapId = null; render({ restoreFocus: false }); break;
     case "newExpense": openExpense(); break;
+    case "editBudget": state.modal = { type: "budget" }; render({ restoreFocus: false }); break;
     case "editExpense": { const expense = state.data.expenses.find((item) => item.id === target.dataset.id); if (expense) openExpense(expense); break; }
     case "askDeleteExpense": state.modal = { type: "confirm", kind: "expense", id: target.dataset.id }; render({ restoreFocus: false }); break;
     case "confirmAction": await confirmAction(); break;
@@ -999,6 +1021,16 @@ async function saveTrack() {
   state.trackSummary = null; render({ restoreFocus: false }); toast("移動路線已保存，期間統計已更新。");
 }
 
+function saveMonthlyBudget() {
+  const budget = Number(new FormData(root.querySelector("#budget-form")).get("budget"));
+  if (!Number.isSafeInteger(budget) || budget <= 0) { toast("請輸入大於 0 的整數預算。", "error"); return; }
+  try { localStorage.setItem(monthlyBudgetKey(), String(budget)); }
+  catch { toast("無法儲存預算，請確認瀏覽器允許使用本機儲存。", "error"); return; }
+  state.modal = null;
+  render({ restoreFocus: false });
+  toast("本月預算已更新。");
+}
+
 root.addEventListener("click", async (event) => {
   const actionNode = event.target.closest("[data-action]");
   const dialog = event.target.closest("[data-stop-click]");
@@ -1009,6 +1041,7 @@ root.addEventListener("click", async (event) => {
 root.addEventListener("submit", async (event) => {
   if (event.target.id === "expense-form") { event.preventDefault(); await saveCurrent(); }
   if (event.target.id === "category-form") { event.preventDefault(); await saveCategory(); }
+  if (event.target.id === "budget-form") { event.preventDefault(); saveMonthlyBudget(); }
 });
 
 root.addEventListener("input", (event) => {
