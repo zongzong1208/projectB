@@ -77,27 +77,9 @@ async function fetchJson(url, options) {
   });
   if (!response.ok) {
     if (response.status === 429) throw new Error("地圖搜尋目前較忙，請稍後再試。公共 OpenStreetMap 搜尋服務有使用頻率限制。");
-    throw new Error(`地點搜尋失敗（HTTP ${response.status}）。請稍後重試或直接在地圖選點。`);
+    throw new Error(`地點搜尋失敗（HTTP ${response.status}）。請稍後重試，或直接使用輸入的地點名稱。`);
   }
   return response.json();
-}
-
-export async function findNearbyPlaces(center, radius = 1400) {
-  const lat = Number(center?.lat);
-  const lng = Number(center?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("目前位置座標無效。");
-  const safeRadius = Math.max(100, Math.min(Number(radius) || 1400, 3000));
-  const query = `[out:json][timeout:15];(nwr["name"]["amenity"](around:${safeRadius},${lat},${lng});nwr["name"]["shop"](around:${safeRadius},${lat},${lng}););out center 24;`;
-  const body = `data=${encodeURIComponent(query)}`;
-  const result = await schedulePublicRequest(() => fetchJson("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-    body,
-  }));
-  return (result.elements || [])
-    .map((element) => normalizeOverpassPlace(element, { lat, lng }))
-    .filter(Boolean)
-    .slice(0, 12);
 }
 
 export async function searchPlaces(query) {
@@ -109,16 +91,6 @@ export async function searchPlaces(query) {
     .filter((place) => !place.address?.country_code || place.address.country_code.toLowerCase() === "tw")
     .map(normalizeNominatimPlace)
     .filter(Boolean);
-}
-
-export async function geocodePlaceName(placeName) {
-  const text = String(placeName || "").trim();
-  if (!text) return null;
-  const params = new URLSearchParams({ format: "jsonv2", q: text, limit: "1", addressdetails: "1", countrycodes: "tw", "accept-language": "zh-TW" });
-  const result = await schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/search?${params}`));
-  const place = (Array.isArray(result) ? result : [])
-    .find((item) => !item.address?.country_code || item.address.country_code.toLowerCase() === "tw");
-  return place ? normalizeNominatimPlace(place) : null;
 }
 
 function compactTaiwanAddress(address = {}) {
@@ -147,9 +119,6 @@ export function googleMapsSearchUrl(location, placeName = "", address = "") {
 }
 
 function normalizeNominatimPlace(place) {
-  const lat = Number(place.lat);
-  const lng = Number(place.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const displayName = place.display_name || "";
   const address = compactTaiwanAddress(place.address) || displayName.split(",").slice(0, 3).join("、");
   const merchantName = place.name || displayName.split(",")[0] || "OpenStreetMap 地點";
@@ -159,36 +128,7 @@ function normalizeNominatimPlace(place) {
     merchantName,
     address,
     categoryName: categoryFromOsmType(type),
-    lat,
-    lng,
   };
-}
-
-function normalizeOverpassPlace(element, center) {
-  const tags = element.tags || {};
-  const lat = Number(element.lat ?? element.center?.lat);
-  const lng = Number(element.lon ?? element.center?.lon);
-  if (!tags.name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const addressParts = [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean);
-  const address = addressParts.join(" ") || `距離目前位置約 ${Math.round(distanceMeters(center, { lat, lng }))} 公尺`;
-  const type = `${tags.amenity || ""} ${tags.shop || ""} ${tags.leisure || ""} ${tags.tourism || ""}`;
-  return {
-    placeId: `osm-${element.type}-${element.id}`,
-    merchantName: tags.name,
-    address,
-    categoryName: categoryFromOsmType(type),
-    lat,
-    lng,
-  };
-}
-
-function distanceMeters(a, b) {
-  const radians = (value) => value * Math.PI / 180;
-  const dLat = radians(b.lat - a.lat);
-  const dLng = radians(b.lng - a.lng);
-  const value = Math.sin(dLat / 2) ** 2
-    + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 }
 
 function categoryFromOsmType(type) {
