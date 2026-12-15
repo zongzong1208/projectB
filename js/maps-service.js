@@ -111,18 +111,6 @@ export async function searchPlaces(query) {
     .filter(Boolean);
 }
 
-export function reverseGeocode(location) {
-  const lat = Number(location?.lat);
-  const lng = Number(location?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return Promise.resolve(null);
-  const params = new URLSearchParams({ format: "jsonv2", lat: String(lat), lon: String(lng), zoom: "18", addressdetails: "1", "accept-language": "zh-TW" });
-  return schedulePublicRequest(() => fetchJson(`https://nominatim.openstreetmap.org/reverse?${params}`))
-    .then((result) => result?.display_name ? {
-      label: result.name || result.address?.road || result.address?.pedestrian || result.address?.neighbourhood || result.address?.suburb || result.display_name.split(",")[0],
-      address: compactTaiwanAddress(result.address) || result.display_name.split(",").slice(0, 3).join("、"),
-    } : null);
-}
-
 function compactTaiwanAddress(address = {}) {
   const city = address.city || address.town || address.county || address.state;
   const district = address.suburb || address.city_district || address.town || address.village;
