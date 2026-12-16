@@ -514,6 +514,7 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .selected-place strong, .selected-place small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .selected-place strong { color: #4f6554; font-size: 14.6px; }
 .selected-place small { margin-top: 4px; color: #91a094; font-size: 13px; }
+.selected-place-hint { overflow: visible !important; color: #748b76 !important; font-size: 11px !important; line-height: 1.45; white-space: normal !important; overflow-wrap: anywhere; }
 .selected-place-address { color: #91a094; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .selected-place-status { color: #39744c !important; font-weight: 600; }
 .location-hint { margin-top: 9px; color: #7d907f; font-size: 13px; line-height: 1.6; }
