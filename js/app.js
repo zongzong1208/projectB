@@ -29,6 +29,7 @@ const categoryFor = (id) => state.data.categories.find((category) => category.id
 const categoryColor = (category) => CATEGORY_COLORS[category?.name] || ["#739b77", "#c18066", "#7c8fb3", "#ad914d", "#9c7fb4"][Math.abs((category?.id || "x").split("").reduce((sum, char) => sum + char.charCodeAt(0), 0)) % 5];
 const ICON_PATHS = {
   arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  circleDollarSign: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-5.5a2.5 2.5 0 0 0 0 5H13a2.5 2.5 0 0 1 0 5H8"/><path d="M12 6v2m0 8v2"/>',
   utensils: '<path d="M3 2v7a4 4 0 0 0 4 4v9"/><path d="M7 2v20"/><path d="M11 2v7a4 4 0 0 1-4 4"/><path d="M19 2v20"/><path d="M15 2v7a4 4 0 0 0 4 4"/>',
   trainFront: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 11h16"/><path d="M8 3v4m8-4v4"/><path d="m8 21-2 2m10-2 2 2"/><path d="M8 15h.01M16 15h.01"/>',
   shoppingBag: '<path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/>',
@@ -238,10 +239,10 @@ function dashboardView() {
         <span class="hero-card-bottom"><span>${metrics.count} 筆消費紀錄</span><span class="hero-period">${esc(bounds.valid ? bounds.label : "—")}</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
         <span class="hero-orbit orbit-one"></span><span class="hero-orbit orbit-two"></span>
       </button>
-      <button type="button" class="stat-card dashboard-kpi-card" data-action="navigate" data-view="expenses" aria-label="查看消費紀錄，平均每日支出 ${averageDaily} 元">
-        <span class="stat-label"><span class="stat-icon icon-coral">▤</span>平均每日支出</span>
+      <button type="button" class="stat-card dashboard-kpi-card" data-action="navigate" data-view="analytics" aria-label="查看支出分析，平均每日支出 ${averageDaily} 元">
+        <span class="stat-label"><span class="stat-icon icon-coral">${lucideIcon("circleDollarSign")}</span>平均每日支出</span>
         <strong>${money(averageDaily)}</strong><small>每日平均花費基準</small>
-        <span class="stat-foot"><span>查看消費紀錄</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
+        <span class="stat-foot"><span>查看支出分析</span><span class="card-indicator">${lucideIcon("arrowRight")}</span></span>
       </button>
       <button type="button" class="stat-card dashboard-kpi-card movement-stat" data-action="navigate" data-view="map" data-map-tab="movement" aria-label="查看移動紀錄，共 ${sessions.length} 次">
         <span class="stat-label"><span class="stat-icon icon-blue">⌁</span>移動里程</span>
@@ -359,7 +360,7 @@ function analyticsView() {
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後重新分析。</div>` : ""}
     <div class="analytics-hero"><div><span class="eyebrow">期間總支出</span><h2>${money(metrics.total)}</h2><p>${metrics.count} 筆消費${bounds.valid ? `・${esc(bounds.label)}` : ""}</p></div></div>
     <section class="budget-card panel analytics-budget-card" aria-label="本月預算剩餘"><div class="budget-card-top"><span class="budget-card-label">本月預算剩餘</span><button type="button" class="budget-amount" data-action="editBudget" aria-label="點擊修改每月預算，目前剩餘 ${budgetRemaining} 元，總預算 ${budget} 元">${money(budgetRemaining)}<span class="budget-divider">/</span>${formatMoney(budget).replace("NT$ ", "")}</button></div><div class="budget-track ${budgetStatus}" role="progressbar" aria-label="本月預算使用進度" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${Math.min(budget, monthSpent)}"><span style="width:${budgetFill}%"></span></div></section>
-    <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">◉</span><small>平均每日消費支出</small><strong>${money(averageDaily)}</strong><span class="muted">期間總額 ÷ 所選期間經過天數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
+    <div class="analytics-stats"><article class="panel"><span class="stat-icon icon-coral">▤</span><small>消費筆數</small><strong>${metrics.count}<em> 筆</em></strong><span class="muted">所選期間的紀錄</span></article><article class="panel"><span class="stat-icon icon-amber">${lucideIcon("circleDollarSign")}</span><small>平均每日消費支出</small><strong>${money(averageDaily)}</strong><span class="muted">期間總額 ÷ 所選期間經過天數</span></article><article class="panel"><span class="stat-icon icon-green">⌖</span><small>有地點消費</small><strong>${records.filter((record) => record.location?.confirmed).length}<em> 筆</em></strong><span class="muted">僅計入已確認地點</span></article></div>
     <div class="analytics-detail-grid"><section class="panel category-chart-panel"><div class="panel-heading"><h2>分類支出</h2><span class="small-label">金額・占比</span></div>
       ${metrics.categoryTotals.length ? `<div class="chart-layout"><div class="donut-chart" style="${style}" role="img" aria-label="分類支出占比"><div><strong>${money(metrics.total)}</strong><small>期間總額</small></div></div><div class="legend-list">${metrics.categoryTotals.map((category) => `<div class="legend-row"><span class="legend-name"><i style="--category-color:${categoryColor(category)}"></i>${esc(category.name)}</span><strong>${money(category.amount)}</strong><span class="legend-percent">${category.percent.toFixed(1)}%</span></div>`).join("")}</div></div>` : emptyState("◔", "尚無分類資料", "所選期間內沒有消費，試著調整日期或新增一筆紀錄。", "新增消費", "newExpense")}
     </section><section class="panel breakdown-panel"><div class="panel-heading"><h2>分類明細</h2><button class="quiet-link" data-action="navigate" data-view="expenses">查看紀錄　→</button></div>
