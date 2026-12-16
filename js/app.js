@@ -83,6 +83,15 @@ const newestExpenseFirst = (a, b) => {
   return new Date(b.createdAt || b.occurredAt).getTime() - new Date(a.createdAt || a.occurredAt).getTime();
 };
 const monthlyBudgetKey = () => `life-ledger-monthly-budget-v1:${state.user?.uid || "local"}`;
+const THEME_STORAGE_KEY = "life-ledger-theme-v1";
+function currentTheme() {
+  try { return localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light"; }
+  catch { return "light"; }
+}
+function themeSwitch() {
+  const dark = currentTheme() === "dark";
+  return `<label class="switch-row theme-switch"><span><strong>深色模式</strong><small>${dark ? "目前使用深色外觀" : "切換為柔和的深色外觀"}</small></span><input type="checkbox" role="switch" aria-checked="${dark}" data-theme-toggle aria-label="切換深色模式" ${dark ? "checked" : ""}><span class="switch-ui" aria-hidden="true"></span></label>`;
+}
 function currentMonthlyBudget() {
   try {
     const budget = Number(localStorage.getItem(monthlyBudgetKey()));
@@ -470,8 +479,9 @@ function settingsView() {
   const googleUser = user.authProvider === "google";
   return `<section>${heading("PREFERENCES", "設定與分類管理", "管理記帳偏好與個人分類。分類停用後，過去的紀錄仍會保留。", `<button class="button button-outline" data-action="signOut">登出</button>`)}
     <div class="settings-grid"><section class="panel settings-profile"><div class="panel-heading"><div><h2>帳號資訊</h2></div></div><div class="profile-card"><span class="avatar avatar-large">${esc(initials(user.name))}</span><span><strong>${esc(user.name)}</strong><small>${esc(user.email)}</small></span></div><div class="setting-line"><span><strong>資料來源</strong><small>${googleUser ? "Firebase Cloud Firestore" : "目前帳號的本機示範資料"}</small></span><span class="demo-badge"><i></i> ${googleUser ? "Google" : "模擬"}</span></div><div class="setting-line"><span><strong>幣別</strong><small>新台幣（TWD）</small></span><strong>NT$</strong></div></section>
+      <section class="panel settings-theme"><div class="panel-heading"><div><h2>外觀</h2><p>依照環境調整帳本的顯示方式。</p></div></div>${themeSwitch()}</section>
     </div>
-    <section class="panel category-manager"><div class="panel-heading"><div><h2>個人分類</h2><p>可建立、重新命名或封存分類；被消費紀錄使用的分類會保留歷史關聯。</p></div><button class="button button-primary" data-action="newCategory">＋ 新增分類</button></div>
+    <section class="panel category-manager"><div class="panel-heading"><div><h2>個人分類</h2><p>可建立、重新命名或封存分類；被消費紀錄使用的分類會保留歷史關聯。</p></div><button class="button button-primary" data-action="newCategory">＋ 新增分類</button></div><div class="category-theme-control">${themeSwitch()}</div>
       <div class="category-manager-list">${[...state.data.categories].sort((a, b) => a.sortOrder - b.sortOrder).map((category) => { const used = state.data.expenses.some((expense) => expense.categoryId === category.id); return `<div class="category-manager-row"><span class="category-symbol" style="--category-color:${categoryColor(category)}" aria-hidden="true">${categoryIcon(category)}</span><span class="category-manager-name"><strong>${esc(category.name)}</strong><small>${category.isDefault ? "預設分類" : "自訂分類"}${used ? " · 有歷史紀錄" : ""}</small></span><span class="category-state ${category.isActive ? "active" : "archived"}">${category.isActive ? "使用中" : "已封存"}</span><button class="row-edit-button" data-action="editCategory" data-id="${esc(category.id)}">重新命名</button>${category.isActive ? `<button class="row-edit-button" data-action="archiveCategory" data-id="${esc(category.id)}">封存</button>` : used ? `<span class="muted">保留歷史</span>` : `<button class="row-edit-button danger-link" data-action="askDeleteCategory" data-id="${esc(category.id)}">刪除</button>`}</div>`; }).join("")}</div>
     </section>
     <p class="method-note"><span>ⓘ</span> ${googleUser ? "Google 登入已啟用；帳本資料同步至 Firebase Cloud Firestore。" : "示範帳號資料儲存在此瀏覽器，不會連接 Google 登入。"} 消費地圖以 Google 地圖名稱搜尋預覽，移動路線使用 OpenStreetMap。</p>
@@ -652,6 +662,7 @@ async function syncLeafletMaps() {
 }
 
 function render({ restoreFocus = true, focusExpenseAmount = false } = {}) {
+  document.documentElement.dataset.theme = currentTheme();
   const previousModal = root.querySelector(".modal");
   const modalScroll = previousModal && state.modal ? {
     type: state.modal.type,
@@ -1210,6 +1221,14 @@ root.addEventListener("keydown", (event) => {
 
 root.addEventListener("change", async (event) => {
   const target = event.target;
+  if (target.hasAttribute("data-theme-toggle")) {
+    const theme = target.checked ? "dark" : "light";
+    try { localStorage.setItem(THEME_STORAGE_KEY, theme); }
+    catch { toast("無法儲存外觀設定，請檢查瀏覽器儲存權限。", "error"); }
+    document.documentElement.dataset.theme = theme;
+    render({ restoreFocus: false });
+    return;
+  }
   const filter = target.dataset.filter;
   if (target.name === "categoryId") state.draft.categoryId = target.value;
   if (target.id === "expense-amount" && state.draft) state.draft.amount = target.value;
