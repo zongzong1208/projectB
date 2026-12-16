@@ -320,7 +320,9 @@ function mapPlacesView() {
     if (!grouped.has(key)) grouped.set(key, { id: `place-${key}`, merchantName, location: expense.location || { label: merchantName, merchantName }, count: 0, total: 0, items: [] });
     const group = grouped.get(key); group.count += 1; group.total += expense.amount; group.items.push(expense);
   });
-  const places = [...grouped.values()].map((place) => ({ ...place, items: place.items.sort(newestExpenseFirst) }));
+  const places = [...grouped.values()]
+    .map((place) => ({ ...place, items: place.items.sort(newestExpenseFirst) }))
+    .sort((a, b) => newestExpenseFirst(a.items[0], b.items[0]));
   const selected = places.find((place) => place.id === state.selectedPlaceId) || places[0] || null;
   if (selected) state.selectedPlaceId = selected.id;
   const total = records.reduce((sum, expense) => sum + expense.amount, 0);
