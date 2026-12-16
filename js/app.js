@@ -355,7 +355,7 @@ function analyticsView() {
   let position = 0;
   metrics.categoryTotals.forEach((item) => { const end = position + item.percent; gradientStops.push(`${categoryColor(item)} ${position}% ${end}%`); position = end; });
   const style = gradientStops.length ? `background:conic-gradient(${gradientStops.join(",")})` : "background:conic-gradient(#e7ece6 0 100%)";
-  return `<section>${heading("SPENDING INSIGHTS", "支出分析", "查看所選期間的分類與消費明細。")}
+  return `<section class="analytics-page">${heading("SPENDING INSIGHTS", "支出分析", "查看所選期間的分類與消費明細。")}
     <div class="analytics-toolbar">${periodControl("analytics-period")}<span class="period-caption">${esc(bounds.valid ? bounds.label : "請設定有效日期")}</span></div>
     ${state.period === "custom" && !bounds.valid ? `<div class="inline-alert" role="alert">起日不得晚於迄日，請調整日期後重新分析。</div>` : ""}
     <div class="analytics-hero"><div><span class="eyebrow">期間總支出</span><h2>${money(metrics.total)}</h2><p>${metrics.count} 筆消費${bounds.valid ? `・${esc(bounds.label)}` : ""}</p></div></div>

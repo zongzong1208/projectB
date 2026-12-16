@@ -324,6 +324,25 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .legend-name i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 3px; background: var(--category-color); }
 .legend-row strong { color: #47594d; font-size: 14.6px; font-weight: 600; white-space: nowrap; }
 .legend-percent { color: #969f98; text-align: right; white-space: nowrap; }
+.analytics-page .page-heading p { font-size: 16.2px; }
+.analytics-page .analytics-toolbar, .analytics-page .period-caption { font-size: 16.2px; }
+.analytics-page .analytics-hero .eyebrow { font-size: 16.2px; }
+.analytics-page .analytics-hero h2 { font-size: 42px; }
+.analytics-page .analytics-hero p { font-size: 17.5px; }
+.analytics-page .budget-card-label, .analytics-page .budget-amount { font-size: 16.2px; }
+.analytics-page .analytics-stats small { font-size: 16.2px; }
+.analytics-page .analytics-stats strong { font-size: 26px; }
+.analytics-page .analytics-stats strong em { font-size: 17.5px; }
+.analytics-page .analytics-detail-grid .panel-heading h2 { font-size: 20.8px; }
+.analytics-page .small-label { font-size: 16.2px; }
+.analytics-page .donut-chart { width: min(200px, 100%); }
+.analytics-page .donut-chart strong { font-size: 18.2px; }
+.analytics-page .donut-chart small { font-size: 14.6px; }
+.analytics-page .legend-row, .analytics-page .legend-row strong { font-size: 16.2px; }
+.analytics-page .legend-percent { font-size: 14.6px; }
+.analytics-page .breakdown-index { font-size: 14.6px; }
+.analytics-page .breakdown-main, .analytics-page .breakdown-values strong { font-size: 16.2px; }
+.analytics-page .breakdown-values small { font-size: 14.6px; }
 .breakdown-list { display: grid; gap: 14px; margin-top: 23px; }
 .breakdown-row { display: grid; grid-template-columns: 25px 1fr auto; align-items: center; gap: 10px; }
 .breakdown-index { color: #a4aea5; font-size: 13px; }
@@ -703,22 +722,36 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .summary-spend { font-size: 14.6px; }
   .analytics-hero { min-height: 145px; padding: 18px; }
   .analytics-hero h2 { font-size: 33.8px; }
+  .analytics-page .analytics-hero h2 { font-size: 36px; }
+  .analytics-page .page-heading p { font-size: 15.6px; }
+  .analytics-page .analytics-toolbar, .analytics-page .period-caption { font-size: 15.6px; }
+  .analytics-page .analytics-hero .eyebrow { font-size: 14.6px; }
+  .analytics-page .analytics-hero p { font-size: 16.2px; }
+  .analytics-page .budget-card-label, .analytics-page .budget-amount { font-size: 15.6px; }
   .analytics-hero-note { max-width: 118px; gap: 7px; padding: 9px; }
   .analytics-hero-note span { font-size: 20.8px; }
   .analytics-hero-note p { font-size: 13px; }
   .analytics-stats { gap: 7px; }
   .analytics-stats .panel { grid-template-columns: 25px 1fr; gap: 4px 6px; padding: 10px 7px; }
   .analytics-stats .stat-icon { width: 23px; height: 23px; flex-basis: 23px; font-size: 14.3px; }
-  .analytics-stats small { font-size: 11.4px; }
-  .analytics-stats strong { font-size: 15.6px; }
-  .analytics-stats strong em { font-size: 13px; }
-  .category-chart-panel, .breakdown-panel { padding: 15px; }
-  .chart-layout { grid-template-columns: minmax(112px, .72fr) 1fr; gap: 8px; }
-  .donut-chart { width: 110px; }
-  .donut-chart strong { font-size: 14.6px; }
+  .analytics-page .analytics-stats small { font-size: 13px; }
+  .analytics-page .analytics-stats strong { font-size: 18.2px; }
+  .analytics-page .analytics-stats strong em { font-size: 14.6px; }
+  .category-chart-panel, .breakdown-panel { min-height: unset; padding: 15px; }
+  .analytics-page .analytics-detail-grid .panel-heading h2 { font-size: 20px; }
+  .analytics-page .small-label { font-size: 14.6px; }
+  .chart-layout { grid-template-columns: 1fr; justify-items: center; gap: 16px; margin-top: 17px; }
+  .donut-chart { width: min(190px, 62vw); }
+  .analytics-page .donut-chart { width: min(190px, 62vw); }
+  .analytics-page .donut-chart strong { font-size: 18.2px; }
+  .analytics-page .donut-chart small { font-size: 14.6px; }
+  .legend-list { width: 100%; grid-template-columns: 1fr; }
   .legend-list { gap: 10px; }
-  .legend-row { grid-template-columns: 1fr auto 34px; gap: 4px; font-size: 11.4px; }
-  .legend-row strong, .legend-percent { font-size: 11.4px; }
+  .analytics-page .legend-row { grid-template-columns: 1fr auto 48px; gap: 8px; font-size: 14.6px; }
+  .analytics-page .legend-row strong { font-size: 15.6px; }
+  .analytics-page .legend-percent { font-size: 14px; }
+  .analytics-page .breakdown-main, .analytics-page .breakdown-values strong { font-size: 15.6px; }
+  .analytics-page .breakdown-values small, .analytics-page .breakdown-index { font-size: 13.5px; }
   .breakdown-row { grid-template-columns: 18px 1fr auto; gap: 7px; }
   .privacy-banner { gap: 8px; padding: 10px; }
   .privacy-banner strong { font-size: 14.6px; }
@@ -805,8 +838,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
   .mobile-add-icon { font-size: 17px; }
   .movement-stat-card { padding: 8px; }
   .movement-stat-card strong { font-size: 19.5px; }
-  .chart-layout { grid-template-columns: 98px 1fr; }
-  .donut-chart { width: 96px; }
+  .chart-layout { grid-template-columns: 1fr; }
+  .donut-chart, .analytics-page .donut-chart { width: min(176px, 62vw); }
   .filter-select select { max-width: 83px; }
   .category-manager-row { gap: 3px; }
   .category-manager-name strong { font-size: 13px; }
