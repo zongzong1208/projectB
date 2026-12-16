@@ -437,15 +437,6 @@ function routeEndpointPoints(route) {
   return calculateTrack(route?.points || []).usablePoints.map((point) => point.location).filter(hasCoordinates);
 }
 
-function googleRouteEmbedUrl(route) {
-  const points = routeEndpointPoints(route);
-  if (!points.length) return "about:blank";
-  const start = points[0];
-  if (points.length === 1) return `https://maps.google.com/maps?q=${start.lat},${start.lng}&output=embed`;
-  const end = points.at(-1);
-  return `https://maps.google.com/maps?saddr=${start.lat},${start.lng}&daddr=${end.lat},${end.lng}&output=embed`;
-}
-
 function googleRouteExternalUrl(route) {
   const points = routeEndpointPoints(route);
   if (!points.length) return "https://www.google.com/maps";
@@ -459,12 +450,11 @@ function savedRoutePreview(route) {
   const points = routeEndpointPoints(route);
   const hasRoute = points.length > 1;
   const routeTitle = route.activityType === "commute" ? "通勤路線" : "個人移動路線";
-  const mapTitle = hasRoute ? `${routeTitle} Google 地圖預覽` : "移動位置 Google 地圖預覽";
   const linkLabel = hasRoute ? "在 Google 地圖開啟路線 ↗" : "在 Google 地圖開啟位置 ↗";
-  const preview = points.length
-    ? `<iframe title="${esc(mapTitle)}" src="${esc(googleRouteEmbedUrl(route))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`
+  const preview = hasRoute
+    ? leafletMapCanvas("saved-route", "saved-route-map-canvas", `${routeTitle} GPS 軌跡地圖`)
     : `<div class="route-map-empty">這筆紀錄沒有可用的定位座標。</div>`;
-  return `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${routeTitle}${route.sampleTitle ? `・${esc(route.sampleTitle)}` : ""}${route.isDemoSample ? `<span class="route-sample-badge">示範路線</span>` : ""}</h2><p>${formatDateTime(route.startedAt)}　·　${displayKm(calculateTrack(route.points).distanceMeters)} km</p></div><div class="saved-route-actions"><a class="button button-outline" href="${esc(googleRouteExternalUrl(route))}" target="_blank" rel="noopener noreferrer">${linkLabel}</a><button type="button" class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div></div><div class="saved-route-google-map">${preview}</div></section>`;
+  return `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${routeTitle}${route.sampleTitle ? `・${esc(route.sampleTitle)}` : ""}${route.isDemoSample ? `<span class="route-sample-badge">示範路線</span>` : ""}</h2><p>${formatDateTime(route.startedAt)}　·　${displayKm(calculateTrack(route.points).distanceMeters)} km</p></div><div class="saved-route-actions"><a class="button button-outline" href="${esc(googleRouteExternalUrl(route))}" target="_blank" rel="noopener noreferrer">${linkLabel}</a><button type="button" class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div></div><div class="saved-route-leaflet-map">${preview}</div></section>`;
 }
 
 function routeRow(session) {
@@ -566,6 +556,7 @@ function confirmModal() {
 function trackForMap(kind) {
   if (kind === "active-route") return state.activeTrack;
   if (kind === "summary-route") return state.trackSummary;
+  if (kind === "saved-route") return state.data?.movementSessions.find((session) => session.id === state.selectedRouteId) || null;
   return null;
 }
 
@@ -580,9 +571,10 @@ function drawLeafletMap(container, L) {
     coordinates.length ? 14 : 13,
   );
   state.leafletMaps.push(map);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 20,
+    subdomains: "abcd",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
   }).addTo(map);
 
   const bounds = L.latLngBounds([]);
