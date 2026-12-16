@@ -468,8 +468,6 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .category-manager .panel-heading .button { min-height: 37px; }
 .settings-theme { padding: 19px; }
 .settings-theme .theme-switch { margin-top: 13px; }
-.category-theme-control { margin-top: 14px; padding: 0 12px; border: 1px solid #edf0eb; border-radius: 10px; background: #fcfdf9; }
-.category-theme-control .theme-switch { border-top: 0; }
 .theme-switch { min-height: 58px; }
 .theme-switch > span:first-child strong { color: #56685b; font-size: 15.8px; font-weight: 600; }
 .theme-switch > span:first-child small { margin-top: 4px; color: #98a39a; font-size: 14px; }
@@ -1036,7 +1034,6 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 :root[data-theme="dark"] .category-manager-row,
 :root[data-theme="dark"] .switch-row { border-color: var(--line); }
 :root[data-theme="dark"] .profile-card,
-:root[data-theme="dark"] .category-theme-control,
 :root[data-theme="dark"] .reset-panel { background: #272f29; }
 :root[data-theme="dark"] .search-control,
 :root[data-theme="dark"] .filter-select,
