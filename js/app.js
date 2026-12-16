@@ -175,7 +175,7 @@ function header() {
 function appShell() {
   if (state.view === "movement") { state.view = "map"; state.mapTab = "movement"; }
   return `<div class="app-layout">
-    <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>LIFE LEDGER</small></span></button>
+    <aside class="sidebar"><button class="sidebar-brand" data-action="navigate" data-view="dashboard">${brandMark}<span><strong>生活帳本</strong><small>讓錢錢看得見</small></span></button>
       <div class="nav-label">導覽</div><nav class="side-nav" aria-label="主要導覽">${navMarkup()}</nav>
       <button class="sidebar-new" data-action="newExpense"><span>＋</span><span>新增一筆支出</span><kbd>N</kbd></button>
       <div class="sidebar-bottom"><button class="profile-mini" data-action="accountMenu"><span class="avatar">${esc(initials(state.user?.name))}</span><span><strong>${esc(state.user?.name)}</strong><small>個人帳本</small></span><span class="profile-more">···</span></button></div>
