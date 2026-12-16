@@ -410,6 +410,8 @@ input::placeholder, textarea::placeholder { color: #a6afa8; }
 .route-main { min-width: 0; flex: 1; }
 .route-main strong, .route-main small, .route-status { display: block; }
 .route-main strong { color: #48594d; font-size: 16.2px; }
+.route-sample-name { color: #839087; font-size: .8em; font-weight: 500; }
+.route-sample-badge { display: inline-flex; align-items: center; margin-left: 7px; padding: 2px 6px; border-radius: 999px; color: #7c875e; background: #f3f1df; font-size: 10.5px; font-style: normal; font-weight: 600; vertical-align: middle; }
 .route-main small { margin-top: 4px; color: #909b92; font-size: 13px; }
 .route-status { margin-top: 5px; color: #83a083; font-size: 13px; }
 .route-status.interrupted { color: #bd7d60; }

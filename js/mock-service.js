@@ -1,6 +1,7 @@
 import { DEFAULT_CATEGORIES } from "./domain.js?v=20261204c";
 
 const STORAGE_KEY = "life-ledger-demo-v1";
+const DEMO_MOVEMENT_SAMPLE_VERSION = 1;
 const DEMO_USERS = [
   { uid: "demo-ava", name: "林予安", email: "ava@example.com", initials: "予安" },
   { uid: "demo-wei", name: "陳子維", email: "wei@example.com", initials: "子維" },
@@ -16,6 +17,36 @@ const sampleTime = (dayOffset, hour = 12, minute = 15) => {
   return new Date(Date.UTC(v.year, v.month - 1, v.day, hour - 8, minute)).toISOString();
 };
 const loc = (lat, lng, label) => ({ lat, lng, label });
+const demoMovementSessions = () => {
+  const examples = [
+    { id: "demo-route-commute-morning", activityType: "commute", sampleTitle: "松山站至市政府站", dayOffset: -1, hour: 8, minute: 5, durationSeconds: 1920, path: [[25.0482, 121.5779], [25.0461, 121.5718], [25.0433, 121.5674], [25.0414, 121.5625], [25.0406, 121.5562]] },
+    { id: "demo-route-commute-evening", activityType: "commute", sampleTitle: "市政府站返程", dayOffset: -2, hour: 17, minute: 38, durationSeconds: 2040, path: [[25.0406, 121.5562], [25.0414, 121.5625], [25.0433, 121.5674], [25.0461, 121.5718], [25.0482, 121.5779]] },
+    { id: "demo-route-personal-walk", activityType: "personal", sampleTitle: "大安森林公園環園", dayOffset: -4, hour: 15, minute: 20, durationSeconds: 1680, path: [[25.0339, 121.5344], [25.0314, 121.5368], [25.0295, 121.5355], [25.0304, 121.5318], [25.0332, 121.5316], [25.0339, 121.5344]] },
+  ];
+  return examples.map((example) => {
+    const startedAt = sampleTime(example.dayOffset, example.hour, example.minute);
+    const startedMs = Date.parse(startedAt);
+    const points = example.path.map(([lat, lng], sequence) => ({
+      sequence,
+      location: { lat, lng },
+      recordedAt: new Date(startedMs + Math.round(example.durationSeconds * 1000 * sequence / (example.path.length - 1))).toISOString(),
+      accuracyMeters: 8 + sequence % 3 * 3,
+    }));
+    const distanceMeters = example.path.slice(1).reduce((distance, [lat, lng], index) => {
+      const [previousLat, previousLng] = example.path[index];
+      const radians = (value) => value * Math.PI / 180;
+      const dLat = radians(lat - previousLat);
+      const dLng = radians(lng - previousLng);
+      const arc = Math.sin(dLat / 2) ** 2 + Math.cos(radians(previousLat)) * Math.cos(radians(lat)) * Math.sin(dLng / 2) ** 2;
+      return distance + 6371000 * 2 * Math.atan2(Math.sqrt(arc), Math.sqrt(1 - arc));
+    }, 0);
+    return {
+      id: example.id, activityType: example.activityType, sampleTitle: example.sampleTitle, status: "completed", startedAt,
+      endedAt: new Date(startedMs + example.durationSeconds * 1000).toISOString(),
+      durationSeconds: example.durationSeconds, distanceMeters, points, isDemoSample: true,
+    };
+  });
+};
 const seedState = (uid) => {
   const categories = defaultCategories();
   const ids = Object.fromEntries(categories.map((c) => [c.name, c.id]));
@@ -38,10 +69,10 @@ const seedState = (uid) => {
     id, amount, currency: "TWD", occurredAt: sampleTime(offset, hour, minute), categoryId: ids[category], merchantName, placeId: location ? `mock-${id}` : null,
     location: location ? { lat: location.lat, lng: location.lng, label: location.label, confirmed: true } : null, note: note || "", createdAt: sampleTime(offset, hour, minute), updatedAt: sampleTime(offset, hour, minute),
   }));
-  const movementSessions = [];
+  const movementSessions = demoMovementSessions();
   return {
     profile: { displayName: uid === "demo-ava" ? "林予安" : "陳子維", currency: "TWD", locationAssistEnabled: true },
-    categories, expenses: expenseDocs, movementSessions,
+    categories, expenses: expenseDocs, movementSessions, demoMovementSampleVersion: DEMO_MOVEMENT_SAMPLE_VERSION,
   };
 };
 
@@ -83,6 +114,17 @@ function removeDemoMovementFixtures(data) {
   return data.movementSessions.length !== original.length;
 }
 
+function addDemoMovementSamples(data) {
+  if (Number(data.demoMovementSampleVersion || 0) >= DEMO_MOVEMENT_SAMPLE_VERSION) return false;
+  data.movementSessions ||= [];
+  const existingIds = new Set(data.movementSessions.map((session) => session.id));
+  for (const session of demoMovementSessions()) {
+    if (!existingIds.has(session.id)) data.movementSessions.push(session);
+  }
+  data.demoMovementSampleVersion = DEMO_MOVEMENT_SAMPLE_VERSION;
+  return true;
+}
+
 function readDatabase() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
   catch { return {}; }
@@ -111,6 +153,7 @@ export const mockService = {
     } else if (DEMO_USERS.some((user) => user.uid === uid)) {
       migrateDemoPlaces(db[uid]);
       removeDemoMovementFixtures(db[uid]);
+      addDemoMovementSamples(db[uid]);
     } else if (!DEMO_USERS.some((user) => user.uid === uid) && identity.displayName) {
       db[uid].profile.displayName = identity.displayName;
     }

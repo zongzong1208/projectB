@@ -3,7 +3,7 @@ import {
   formatDateTime, inBounds, inputDateValue, pad2, parseTaipeiDate, periodBounds,
   safeText, taipeiParts, toTaipeiInput, validateExpense, money as formatMoney,
 } from "./domain.js?v=20261215v";
-import { mockService } from "./mock-service.js?v=20261216a";
+import { mockService } from "./mock-service.js?v=20261216b";
 import {
   getCurrentPosition, googleMapsSearchUrl, loadLeaflet, watchCurrentPosition,
 } from "./maps-service.js?v=20261216a";
@@ -464,13 +464,13 @@ function savedRoutePreview(route) {
   const preview = points.length
     ? `<iframe title="${esc(mapTitle)}" src="${esc(googleRouteEmbedUrl(route))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`
     : `<div class="route-map-empty">這筆紀錄沒有可用的定位座標。</div>`;
-  return `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${routeTitle}</h2><p>${formatDateTime(route.startedAt)}　·　${displayKm(calculateTrack(route.points).distanceMeters)} km</p></div><div class="saved-route-actions"><a class="button button-outline" href="${esc(googleRouteExternalUrl(route))}" target="_blank" rel="noopener noreferrer">${linkLabel}</a><button type="button" class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div></div><div class="saved-route-google-map">${preview}</div></section>`;
+  return `<section class="panel saved-route-map"><div class="panel-heading"><div><h2>${routeTitle}${route.sampleTitle ? `・${esc(route.sampleTitle)}` : ""}${route.isDemoSample ? `<span class="route-sample-badge">示範路線</span>` : ""}</h2><p>${formatDateTime(route.startedAt)}　·　${displayKm(calculateTrack(route.points).distanceMeters)} km</p></div><div class="saved-route-actions"><a class="button button-outline" href="${esc(googleRouteExternalUrl(route))}" target="_blank" rel="noopener noreferrer">${linkLabel}</a><button type="button" class="quiet-link" data-action="clearRouteSelection">收起地圖</button></div></div><div class="saved-route-google-map">${preview}</div></section>`;
 }
 
 function routeRow(session) {
   const result = calculateTrack(session.points);
   const valid = session.status === "completed" && result.distanceAvailable;
-  return `<article class="route-row ${valid ? "" : "route-incomplete"}"><span class="route-type-icon ${session.activityType}">${session.activityType === "commute" ? "↗" : "⌖"}</span><div class="route-main"><strong>${session.activityType === "commute" ? "通勤" : "個人移動"}</strong><small>${formatDateTime(session.startedAt)}${session.endedAt ? `　·　${formatDateTime(session.endedAt).split(" ").at(-1)}` : ""}</small><span class="route-status ${valid ? "completed" : "interrupted"}">${valid ? "已完成" : session.status === "interrupted" ? "已中斷" : "未完成"}・${result.usablePoints.length} 個有效定位點</span></div>${valid ? `<span class="route-distance">${displayKm(result.distanceMeters)}<small>km</small></span><button class="row-edit-button" data-action="viewRoute" data-id="${esc(session.id)}">查看地圖</button>` : `<span class="muted">無有效里程</span>`}<button class="icon-button route-delete" aria-label="刪除這段路線" data-action="askDeleteTrack" data-id="${esc(session.id)}">⌫</button></article>`;
+  return `<article class="route-row ${valid ? "" : "route-incomplete"}"><span class="route-type-icon ${session.activityType}">${session.activityType === "commute" ? "↗" : "⌖"}</span><div class="route-main"><strong>${session.activityType === "commute" ? "通勤" : "個人移動"}${session.sampleTitle ? `<span class="route-sample-name">・${esc(session.sampleTitle)}</span>` : ""}${session.isDemoSample ? `<span class="route-sample-badge">示範</span>` : ""}</strong><small>${formatDateTime(session.startedAt)}${session.endedAt ? `　·　${formatDateTime(session.endedAt).split(" ").at(-1)}` : ""}</small><span class="route-status ${valid ? "completed" : "interrupted"}">${valid ? "已完成" : session.status === "interrupted" ? "已中斷" : "未完成"}・${result.usablePoints.length} 個有效定位點</span></div>${valid ? `<span class="route-distance">${displayKm(result.distanceMeters)}<small>km</small></span><button class="row-edit-button" data-action="viewRoute" data-id="${esc(session.id)}">查看地圖</button>` : `<span class="muted">無有效里程</span>`}<button class="icon-button route-delete" aria-label="刪除這段路線" data-action="askDeleteTrack" data-id="${esc(session.id)}">⌫</button></article>`;
 }
 
 function settingsView() {
